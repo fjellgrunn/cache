@@ -6,7 +6,7 @@ import {
   LocationInvalidatedEvent,
   QueryEvent,
   QueryInvalidatedEvent
-} from "./CacheEventTypes";
+} from "./CacheEventTypes.js";
 
 /**
  * Factory functions for creating cache events

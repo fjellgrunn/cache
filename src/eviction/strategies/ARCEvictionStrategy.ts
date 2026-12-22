@@ -1,6 +1,6 @@
-import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy';
-import { ARCConfig, DEFAULT_ARC_CONFIG } from '../EvictionStrategyConfig';
-import { createValidatedConfig } from '../EvictionStrategyValidation';
+import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy.js';
+import { ARCConfig, DEFAULT_ARC_CONFIG } from '../EvictionStrategyConfig.js';
+import { createValidatedConfig } from '../EvictionStrategyValidation.js';
 
 /**
  * ARC (Adaptive Replacement Cache) eviction strategy with enhanced frequency tracking

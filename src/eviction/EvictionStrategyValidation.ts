@@ -6,7 +6,7 @@ import {
   EvictionStrategyConfigs,
   LFUConfig,
   TwoQueueConfig
-} from './EvictionStrategyConfig';
+} from './EvictionStrategyConfig.js';
 
 /**
  * Validates that a number is within a specified range

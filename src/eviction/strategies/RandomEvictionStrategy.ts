@@ -3,7 +3,7 @@ import {
   CacheMapMetadataProvider,
   EvictionContext,
   EvictionStrategy
-} from '../EvictionStrategy';
+} from '../EvictionStrategy.js';
 
 /**
  * Random eviction strategy

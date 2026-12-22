@@ -1,9 +1,9 @@
 
-import LibLogger from "./logger";
+import LibLogger from "./logger.js";
 import { Coordinate, Item } from "@fjell/types";
 import { Registry } from "@fjell/registry";
 import { ClientApi } from "@fjell/client-api";
-import { Cache, createCache } from "./Cache";
+import { Cache, createCache } from "./Cache.js";
 
 const logger = LibLogger.get("Instance");
 
@@ -41,7 +41,7 @@ export const createInstance = <
     registry: Registry,
     coordinate: Coordinate<S, L1, L2, L3, L4, L5>,
     api: ClientApi<V, S, L1, L2, L3, L4, L5>,
-    options?: Partial<import('./Options').Options<V, S, L1, L2, L3, L4, L5>>
+    options?: Partial<import('./Options.js').Options<V, S, L1, L2, L3, L4, L5>>
   ): Instance<V, S, L1, L2, L3, L4, L5> => {
   logger.debug("createInstance", { coordinate, api, registry, options });
   return createCache(api, coordinate, registry, options);

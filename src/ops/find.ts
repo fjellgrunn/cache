@@ -7,10 +7,10 @@ import {
 import {
   createFindWrapper,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import { createFinderHash } from "../normalization";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import { createFinderHash } from "../normalization.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('find');
 

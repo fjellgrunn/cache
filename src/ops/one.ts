@@ -7,10 +7,10 @@ import {
   createOneWrapper,
 } from "@fjell/core";
 import { NotFoundError } from "@fjell/http-api";
-import { CacheContext } from "../CacheContext";
-import { createQueryHash } from "../normalization";
-import { estimateValueSize } from "../utils/CacheSize";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { createQueryHash } from "../normalization.js";
+import { estimateValueSize } from "../utils/CacheSize.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('one');
 

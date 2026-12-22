@@ -7,9 +7,9 @@ import {
   createRemoveWrapper,
   isValidItemKey,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('remove');
 
@@ -26,6 +26,10 @@ export const remove = async <
   context: CacheContext<V, S, L1, L2, L3, L4, L5>
 ): Promise<CacheContext<V, S, L1, L2, L3, L4, L5>> => {
   const { coordinate } = context;
+  // Preserve the cache diagnostic before delegating to core's key validation.
+  if (key?.pk === null) {
+    throw new Error('Invalid key for remove operation: primary key is null.');
+  }
   logger.default('remove', { key });
 
   const wrappedRemove = createRemoveWrapper(

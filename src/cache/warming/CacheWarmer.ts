@@ -6,7 +6,7 @@
  */
 
 import { WarmingQuery } from '../../ttl/TTLConfig.js';
-import LibLogger from '../../logger';
+import LibLogger from '../../logger.js';
 
 const logger = LibLogger.get('CacheWarmer');
 

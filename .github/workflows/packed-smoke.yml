@@ -1,0 +1,31 @@
+name: Packed consumer smoke
+on:
+  pull_request:
+    branches: ["working"]
+permissions:
+  contents: read
+jobs:
+  packed-smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      - name: Install and exercise packed artifact
+        shell: bash
+        run: |
+          archive=$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP")
+          consumer=$(mktemp -d "$RUNNER_TEMP/fjell-consumer.XXXXXXXX")
+          cp tests/packed-consumer/smoke.mjs "$consumer/"
+          cd "$consumer"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/$archive"
+          timeout 15s node smoke.mjs | tee output.log
+          grep -Fx PACKED_SMOKE_COMPLETE output.log
+          npm audit --omit=dev --audit-level=info

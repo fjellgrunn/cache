@@ -1,5 +1,5 @@
-import { QueryCacheLayer, QueryMetadata, QueryResult } from '../types/TwoLayerTypes';
-import LibLogger from '../../logger';
+import { QueryCacheLayer, QueryMetadata, QueryResult } from '../types/TwoLayerTypes.js';
+import LibLogger from '../../logger.js';
 
 const logger = LibLogger.get('QueryCache');
 

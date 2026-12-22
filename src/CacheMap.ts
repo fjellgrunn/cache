@@ -6,8 +6,8 @@ import {
   LocKeyArray,
   PriKey
 } from "@fjell/types";
-import { CacheItemMetadata, CacheMapMetadataProvider } from "./eviction/EvictionStrategy";
-import { CacheInfo } from "./Cache";
+import { CacheItemMetadata, CacheMapMetadataProvider } from "./eviction/EvictionStrategy.js";
+import { CacheInfo } from "./Cache.js";
 
 /**
  * Abstract base interface for cache map implementations.

@@ -10,11 +10,11 @@ import {
   isComKey,
   isQueryMatch,
 } from "@fjell/core";
-import { CacheItemMetadata } from "../eviction/EvictionStrategy";
-import { createNormalizedHashFunction, isLocKeyArrayEqual, QueryCacheEntry } from "../normalization";
-import { AsyncIndexDBCacheMap } from "./AsyncIndexDBCacheMap";
-import LibLogger from "../logger";
-import { CacheMap } from "../CacheMap";
+import { CacheItemMetadata } from "../eviction/EvictionStrategy.js";
+import { createNormalizedHashFunction, isLocKeyArrayEqual, QueryCacheEntry } from "../normalization.js";
+import { AsyncIndexDBCacheMap } from "./AsyncIndexDBCacheMap.js";
+import LibLogger from "../logger.js";
+import { CacheMap } from "../CacheMap.js";
 
 const logger = LibLogger.get("IndexDBCacheMap");
 

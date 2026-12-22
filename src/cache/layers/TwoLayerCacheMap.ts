@@ -6,10 +6,10 @@ import {
   LocKeyArray,
   PriKey
 } from "@fjell/types";
-import { CacheMap } from "../../CacheMap";
-import { QueryMetadata, QueryResult, TwoLayerCacheOptions } from "../types/TwoLayerTypes";
-import { createNormalizedHashFunction } from "../../normalization";
-import LibLogger from "../../logger";
+import { CacheMap } from "../../CacheMap.js";
+import { QueryMetadata, QueryResult, TwoLayerCacheOptions } from "../types/TwoLayerTypes.js";
+import { createNormalizedHashFunction } from "../../normalization.js";
+import LibLogger from "../../logger.js";
 
 const logger = LibLogger.get('TwoLayerCacheMap');
 

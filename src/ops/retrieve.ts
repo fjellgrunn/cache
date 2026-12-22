@@ -6,9 +6,9 @@ import {
 import {
   isValidItemKey,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import LibLogger from "../logger";
-import { get } from "./get";
+import { CacheContext } from "../CacheContext.js";
+import LibLogger from "../logger.js";
+import { get } from "./get.js";
 
 const logger = LibLogger.get('retrieve');
 

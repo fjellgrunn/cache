@@ -7,11 +7,11 @@ import {
   LocKeyArray,
   PriKey
 } from "@fjell/types";
-import { Cache } from "./Cache";
-import { CacheMap } from "./CacheMap";
-import { CacheEventEmitter } from "./events/CacheEventEmitter";
-import { CacheEventListener, CacheSubscription, CacheSubscriptionOptions } from "./events/CacheEventTypes";
-import LibLogger from "./logger";
+import { Cache } from "./Cache.js";
+import { CacheMap } from "./CacheMap.js";
+import { CacheEventEmitter } from "./events/CacheEventEmitter.js";
+import { CacheEventListener, CacheSubscription, CacheSubscriptionOptions } from "./events/CacheEventTypes.js";
+import LibLogger from "./logger.js";
 
 const logger = LibLogger.get('ItemAggregator');
 

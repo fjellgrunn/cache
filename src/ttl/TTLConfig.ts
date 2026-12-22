@@ -5,7 +5,7 @@
  * peak hours adjustments, and stale-while-revalidate patterns.
  */
 
-import LibLogger from '../logger';
+import LibLogger from '../logger.js';
 
 const logger = LibLogger.get('TTLConfig');
 

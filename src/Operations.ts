@@ -16,46 +16,46 @@ import { Operations as CoreOperations } from "@fjell/types";
 import { createAllFacetWrapper, createAllWrapper, createCreateWrapper, createGetWrapper, createOneWrapper, createRemoveWrapper, createUpdateWrapper, isComKey, isPriKey } from "@fjell/core";
 import { ClientApi } from "@fjell/client-api";
 import { Coordinate } from "@fjell/types";
-import { Options } from "./Options";
+import { Options } from "./Options.js";
 import { Registry } from "@fjell/registry";
-import LibLogger from "./logger";
+import LibLogger from "./logger.js";
 
 // Import two-layer cache components
-import { ItemCache } from "./cache/layers/ItemCache";
-import { QueryCache } from "./cache/layers/QueryCache";
-import { TwoLayerCacheMap } from "./cache/layers/TwoLayerCacheMap";
-import { QueryMetadata, TwoLayerCacheOptions } from "./cache/types/TwoLayerTypes";
+import { ItemCache } from "./cache/layers/ItemCache.js";
+import { QueryCache } from "./cache/layers/QueryCache.js";
+import { TwoLayerCacheMap } from "./cache/layers/TwoLayerCacheMap.js";
+import { QueryMetadata, TwoLayerCacheOptions } from "./cache/types/TwoLayerTypes.js";
 
 // Import traditional cache components
-import { CacheMap } from "./CacheMap";
-import { createCacheContext } from "./CacheContext";
-import { CacheEventEmitter } from "./events/CacheEventEmitter";
+import { CacheMap } from "./CacheMap.js";
+import { createCacheContext } from "./CacheContext.js";
+import { CacheEventEmitter } from "./events/CacheEventEmitter.js";
 
 // Import all operation functions
-import { all } from "./ops/all";
-import { one } from "./ops/one";
-import { create } from "./ops/create";
-import { get } from "./ops/get";
-import { retrieve } from "./ops/retrieve";
-import { remove } from "./ops/remove";
-import { update } from "./ops/update";
-import { action } from "./ops/action";
-import { allAction } from "./ops/allAction";
-import { facet } from "./ops/facet";
-import { allFacet } from "./ops/allFacet";
-import { find } from "./ops/find";
-import { findOne } from "./ops/findOne";
-import { set } from "./ops/set";
-import { reset } from "./ops/reset";
-import { TTLManager } from "./ttl/TTLManager";
-import { EvictionManager } from "./eviction/EvictionManager";
-import { CacheStatsManager } from "./CacheStats";
+import { all } from "./ops/all.js";
+import { one } from "./ops/one.js";
+import { create } from "./ops/create.js";
+import { get } from "./ops/get.js";
+import { retrieve } from "./ops/retrieve.js";
+import { remove } from "./ops/remove.js";
+import { update } from "./ops/update.js";
+import { action } from "./ops/action.js";
+import { allAction } from "./ops/allAction.js";
+import { facet } from "./ops/facet.js";
+import { allFacet } from "./ops/allFacet.js";
+import { find } from "./ops/find.js";
+import { findOne } from "./ops/findOne.js";
+import { set } from "./ops/set.js";
+import { reset } from "./ops/reset.js";
+import { TTLManager } from "./ttl/TTLManager.js";
+import { EvictionManager } from "./eviction/EvictionManager.js";
+import { CacheStatsManager } from "./CacheStats.js";
 
 // Import enhanced TTL components
-import { TTLCalculator } from "./ttl/TTLCalculator";
-import { defaultTTLConfig, TTLConfig } from "./ttl/TTLConfig";
-import { StaleWhileRevalidateCache } from "./cache/patterns/StaleWhileRevalidateCache";
-import { CacheWarmer } from "./cache/warming/CacheWarmer";
+import { TTLCalculator } from "./ttl/TTLCalculator.js";
+import { defaultTTLConfig, TTLConfig } from "./ttl/TTLConfig.js";
+import { StaleWhileRevalidateCache } from "./cache/patterns/StaleWhileRevalidateCache.js";
+import { CacheWarmer } from "./cache/warming/CacheWarmer.js";
 
 // Re-export core types
 export type { OperationParams, AffectedKeys, CreateOptions };

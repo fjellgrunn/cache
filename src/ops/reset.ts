@@ -2,8 +2,8 @@ import {
   Coordinate,
   Item
 } from "@fjell/types";
-import { CacheMap } from "../CacheMap";
-import { createCacheMap, Options, validateOptions } from "../Options";
+import { CacheMap } from "../CacheMap.js";
+import { createCacheMap, Options, validateOptions } from "../Options.js";
 
 export const reset = async <
   V extends Item<S, L1, L2, L3, L4, L5>,

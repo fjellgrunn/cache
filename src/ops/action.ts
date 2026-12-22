@@ -8,10 +8,10 @@ import {
   createActionWrapper,
   isValidItemKey,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import { handleActionCacheInvalidation } from "../utils/cacheInvalidation";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import { handleActionCacheInvalidation } from "../utils/cacheInvalidation.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('action');
 

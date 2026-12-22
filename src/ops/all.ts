@@ -9,10 +9,11 @@ import {
   createAllWrapper,
 } from "@fjell/core";
 import { NotFoundError } from "@fjell/http-api";
-import { CacheContext } from "../CacheContext";
-import { createQueryHash } from "../normalization";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { createQueryHash } from "../normalization.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import LibLogger from "../logger.js";
+import { unrefTimer } from "../utils/unrefTimer.js";
 
 const logger = LibLogger.get('all');
 
@@ -23,7 +24,7 @@ const inFlightRequests = new Map<string, { promise: Promise<any>; timestamp: num
 const CLEANUP_INTERVAL = 30000;
 const REQUEST_TIMEOUT = 25000;
 
-setInterval(() => {
+const cleanupInterval = setInterval(() => {
   const now = Date.now();
   inFlightRequests.forEach((request, key) => {
     if (now - request.timestamp > REQUEST_TIMEOUT) {
@@ -32,6 +33,7 @@ setInterval(() => {
     }
   });
 }, CLEANUP_INTERVAL);
+unrefTimer(cleanupInterval);
 
 // Function to clear all in-flight requests (useful for testing)
 export const clearInFlightRequests = () => {

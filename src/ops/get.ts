@@ -7,11 +7,12 @@ import {
   createGetWrapper,
   isValidItemKey,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import { createNormalizedHashFunction } from "../normalization";
-import { estimateValueSize } from "../utils/CacheSize";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import { createNormalizedHashFunction } from "../normalization.js";
+import { estimateValueSize } from "../utils/CacheSize.js";
+import LibLogger from "../logger.js";
+import { unrefTimer } from "../utils/unrefTimer.js";
 
 const logger = LibLogger.get('get');
 
@@ -40,6 +41,7 @@ const cleanupStaleRequests = () => {
 
 // Run cleanup every minute
 const cleanupInterval = setInterval(cleanupStaleRequests, 60 * 1000);
+unrefTimer(cleanupInterval);
 
 // Export cleanup function for graceful shutdown
 export const cleanup = () => {

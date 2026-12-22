@@ -1,19 +1,19 @@
-import { EvictionPolicy } from '../Options';
-import { EvictionStrategy } from './EvictionStrategy';
+import { EvictionPolicy } from '../Options.js';
+import { EvictionStrategy } from './EvictionStrategy.js';
 import {
   DEFAULT_ARC_CONFIG,
   DEFAULT_TWO_QUEUE_CONFIG,
   EvictionStrategyConfigs
-} from './EvictionStrategyConfig';
+} from './EvictionStrategyConfig.js';
 
 // Import all strategy classes
-import { LRUEvictionStrategy } from './strategies/LRUEvictionStrategy';
-import { LFUEvictionStrategy } from './strategies/LFUEvictionStrategy';
-import { FIFOEvictionStrategy } from './strategies/FIFOEvictionStrategy';
-import { MRUEvictionStrategy } from './strategies/MRUEvictionStrategy';
-import { RandomEvictionStrategy } from './strategies/RandomEvictionStrategy';
-import { ARCEvictionStrategy } from './strategies/ARCEvictionStrategy';
-import { TwoQueueEvictionStrategy } from './strategies/TwoQueueEvictionStrategy';
+import { LRUEvictionStrategy } from './strategies/LRUEvictionStrategy.js';
+import { LFUEvictionStrategy } from './strategies/LFUEvictionStrategy.js';
+import { FIFOEvictionStrategy } from './strategies/FIFOEvictionStrategy.js';
+import { MRUEvictionStrategy } from './strategies/MRUEvictionStrategy.js';
+import { RandomEvictionStrategy } from './strategies/RandomEvictionStrategy.js';
+import { ARCEvictionStrategy } from './strategies/ARCEvictionStrategy.js';
+import { TwoQueueEvictionStrategy } from './strategies/TwoQueueEvictionStrategy.js';
 
 /**
  * Factory function to create eviction strategy instances with configuration

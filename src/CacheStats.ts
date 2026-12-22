@@ -1,4 +1,4 @@
-import LibLogger from './logger';
+import LibLogger from './logger.js';
 
 const logger = LibLogger.get('CacheStats');
 
