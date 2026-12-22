@@ -82,13 +82,17 @@ describe('remove operation', () => {
   });
 
   describe('input validation', () => {
-    it('should throw error for null key', async () => {
-      const invalidKey = null as any;
-
-      await expect(remove(invalidKey, context)).rejects.toThrow('Invalid key structure');
+    it.each([
+      ['a null key', null, /Invalid key structure/],
+      ['a null primary key', { kt: 'test', pk: null }, /^Invalid key for remove operation: primary key is null\.$/],
+    ])('rejects %s before touching the API, cache or events', async (_label, key, diagnostic) => {
+      await expect(remove(key as unknown as TestPriKey, context)).rejects.toThrow(diagnostic);
 
       expect(mockApi.remove).not.toHaveBeenCalled();
+      expect(mockCacheMap.get).not.toHaveBeenCalled();
       expect(mockCacheMap.delete).not.toHaveBeenCalled();
+      expect(mockCacheMap.clearQueryResults).not.toHaveBeenCalled();
+      expect(context.eventEmitter.emit).not.toHaveBeenCalled();
     });
 
     it('should throw error for undefined key', async () => {
@@ -122,15 +126,6 @@ describe('remove operation', () => {
       const invalidKey = { kt: 'test' } as any; // Missing pk
 
       await expect(remove(invalidKey, context)).rejects.toThrow('Invalid key structure');
-
-      expect(mockApi.remove).not.toHaveBeenCalled();
-      expect(mockCacheMap.delete).not.toHaveBeenCalled();
-    });
-
-    it('should throw error for null pk', async () => {
-      const invalidKey = { kt: 'test', pk: null } as any;
-
-      await expect(remove(invalidKey, context)).rejects.toThrow(/Invalid key for remove operation/);
 
       expect(mockApi.remove).not.toHaveBeenCalled();
       expect(mockCacheMap.delete).not.toHaveBeenCalled();
