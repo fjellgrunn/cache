@@ -1,25 +1,147 @@
-# This workflow will run tests using node and then publish a package to npm when a release is created
+# Publish only after a GitHub release is published, including a published prerelease.
 # Uses npm Trusted Publishing (OIDC). Requires Node 24+ (npm >= 11.5.1).
 
 name: Node.js Package
 
 on:
   release:
-    types: [created]
+    types: [published]
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
 
-  publish-npm:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.channel.outputs.tag }}
+      digest: ${{ steps.channel.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.24.0
+      - name: Verify release tag and choose channel
+        id: channel
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$RELEASE_TAG" == "v$version" && "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
+          if [[ "$PRERELEASE" == true && "$version" =~ ^5\.0\.0-rc\.[0-9]+$ ]]; then
+            expected=$(node -p 'require("./.github/rc-artifact.json")[require("./package.json").version] || ""')
+            [[ "$expected" =~ ^[a-f0-9]{128}$ ]]
+            printf 'tag=rc\n' >> "$GITHUB_OUTPUT"
+            printf 'digest=%s\n' "$expected" >> "$GITHUB_OUTPUT"
+          elif [[ "$PRERELEASE" == false && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            node .github/scripts/check-stable-release.mjs
+            expected=$(node -p 'require("./.github/stable-artifact.json")[require("./package.json").version] || ""')
+            [[ "$expected" =~ ^[a-f0-9]{128}$ ]]
+            printf 'tag=latest\n' >> "$GITHUB_OUTPUT"
+            printf 'digest=%s\n' "$expected" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' 'Release metadata and package version do not agree' >&2
+            exit 1
+          fi
+      - run: npm install --global npm@11.21.3 --ignore-scripts
+      - run: npm ci --ignore-scripts
+        if: steps.channel.outputs.tag == 'rc'
       - run: npm ci
-      - run: npm publish --access public
+        if: steps.channel.outputs.tag == 'latest'
+      - name: Build reviewed archive without publishing credentials
+        env:
+          EXPECTED_SHA512: ${{ steps.channel.outputs.digest }}
+          CHANNEL: ${{ steps.channel.outputs.tag }}
+        shell: bash
+        run: |
+          # Match the reviewed build's generated-file modes in the tar header.
+          umask 022
+          npm run clean
+          npm run build
+          npm test
+          if [[ "$CHANNEL" == latest ]]; then
+            npm audit --audit-level=high
+            npm run prepublishOnly --if-present
+            node .github/scripts/check-stable-release.mjs
+          fi
+          destination="$RUNNER_TEMP/reviewed-package"
+          mkdir "$destination"
+          npm pack --ignore-scripts --pack-destination "$destination"
+          set -- "$destination"/*.tgz
+          [[ $# == 1 && -f "$1" ]]
+          printf '%s  %s\n' "$EXPECTED_SHA512" "$1" | sha512sum --check --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-package
+          path: ${{ runner.temp }}/reviewed-package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-rc:
+    needs: prepare
+    if: needs.prepare.outputs.tag == 'rc'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - run: npm install --global npm@11.21.3 --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-package
+          path: ${{ runner.temp }}/reviewed-package
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the exact reviewed tarball to rc
+        env:
+          EXPECTED_SHA512: ${{ needs.prepare.outputs.digest }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          pin=$(node -p 'require(process.argv[1]+"/.github/rc-artifact.json")[require(process.argv[1]+"/package.json").version] || ""' "$GITHUB_WORKSPACE")
+          [[ "$pin" == "$EXPECTED_SHA512" ]]
+          set -- "$RUNNER_TEMP/reviewed-package"/*.tgz
+          [[ $# == 1 && -f "$1" && "$EXPECTED_SHA512" =~ ^[a-f0-9]{128}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA512" "$1" | sha512sum --check --strict
+          npm publish "$1" --ignore-scripts --registry=https://registry.npmjs.org --access public --tag rc
+
+  publish-stable:
+    needs: prepare
+    if: needs.prepare.outputs.tag == 'latest'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - run: npm install --global npm@11.21.3 --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-package
+          path: ${{ runner.temp }}/reviewed-package
+      - name: Publish the exact reviewed stable tarball
+        env:
+          EXPECTED_SHA512: ${{ needs.prepare.outputs.digest }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          pin=$(node -p 'require(process.argv[1]+"/.github/stable-artifact.json")[require(process.argv[1]+"/package.json").version] || ""' "$GITHUB_WORKSPACE")
+          [[ "$pin" == "$EXPECTED_SHA512" ]]
+          set -- "$RUNNER_TEMP/reviewed-package"/*.tgz
+          [[ $# == 1 && -f "$1" && "$EXPECTED_SHA512" =~ ^[a-f0-9]{128}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA512" "$1" | sha512sum --check --strict
+          npm publish "$1" --ignore-scripts --registry=https://registry.npmjs.org --access public --tag latest

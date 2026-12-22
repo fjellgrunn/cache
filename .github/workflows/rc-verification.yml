@@ -1,0 +1,50 @@
+name: Verify reviewed release archive (no publish)
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  reproduce-rc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - name: Reproduce reviewed digest without publication credentials
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          npm install --global npm@11.21.3 --ignore-scripts
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            node .github/scripts/check-stable-release.mjs
+            expected=$(node -p 'require("./.github/stable-artifact.json")[require("./package.json").version] || ""')
+            [[ "$expected" =~ ^[a-f0-9]{128}$ ]]
+            npm ci
+            npm audit --audit-level=high
+            channel=latest
+          else
+            [[ "$version" =~ ^5\.0\.0-rc\.[0-9]+$ ]]
+            expected=$(node -p 'require("./.github/rc-artifact.json")[require("./package.json").version] || ""')
+            [[ "$expected" =~ ^[a-f0-9]{128}$ ]]
+            npm ci --ignore-scripts
+            channel=rc
+          fi
+          # Match the reviewed build's generated-file modes in the tar header.
+          umask 022
+          npm run clean
+          npm run build
+          npm test
+          if [[ "$channel" == latest ]]; then
+            npm run prepublishOnly --if-present
+            node .github/scripts/check-stable-release.mjs
+          fi
+          destination=$(mktemp -d)
+          npm pack --ignore-scripts --pack-destination "$destination"
+          set -- "$destination"/*.tgz
+          [[ $# == 1 && -f "$1" ]]
+          sha512sum "$1"
+          printf '%s  %s\n' "$expected" "$1" | sha512sum --check --strict
