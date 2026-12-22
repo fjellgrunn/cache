@@ -1,4 +1,4 @@
-import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy';
+import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy.js';
 
 /**
  * MRU (Most Recently Used) eviction strategy

@@ -1,17 +1,17 @@
 import { Item } from '@fjell/types';
-import { CacheMap } from './CacheMap';
-import { MemoryCacheMap } from './memory/MemoryCacheMap';
-import { EnhancedMemoryCacheMap } from './memory/EnhancedMemoryCacheMap';
-import { LocalStorageCacheMap } from './browser/LocalStorageCacheMap';
-import { SessionStorageCacheMap } from './browser/SessionStorageCacheMap';
-import { IndexDBCacheMap } from './browser/IndexDBCacheMap';
-import { TwoLayerCacheOptions } from './cache/types/TwoLayerTypes';
-import { TwoLayerCacheMap } from './cache/layers/TwoLayerCacheMap';
-import { TTLConfig } from './ttl/TTLConfig';
+import { CacheMap } from './CacheMap.js';
+import { MemoryCacheMap } from './memory/MemoryCacheMap.js';
+import { EnhancedMemoryCacheMap } from './memory/EnhancedMemoryCacheMap.js';
+import { LocalStorageCacheMap } from './browser/LocalStorageCacheMap.js';
+import { SessionStorageCacheMap } from './browser/SessionStorageCacheMap.js';
+import { IndexDBCacheMap } from './browser/IndexDBCacheMap.js';
+import { TwoLayerCacheOptions } from './cache/types/TwoLayerTypes.js';
+import { TwoLayerCacheMap } from './cache/layers/TwoLayerCacheMap.js';
+import { TTLConfig } from './ttl/TTLConfig.js';
 
-import { validateSizeConfig } from './utils/CacheSize';
-import { EvictionStrategyConfigs } from './eviction/EvictionStrategyConfig';
-import LibLogger from './logger';
+import { validateSizeConfig } from './utils/CacheSize.js';
+import { EvictionStrategyConfigs } from './eviction/EvictionStrategyConfig.js';
+import LibLogger from './logger.js';
 
 const logger = LibLogger.get('Options');
 

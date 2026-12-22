@@ -10,14 +10,14 @@ import {
   isComKey,
   isQueryMatch,
 } from "@fjell/core";
-import { CacheMap } from "../CacheMap";
-import { createNormalizedHashFunction, isLocKeyArrayEqual, QueryCacheEntry } from "../normalization";
-import { CacheSizeConfig } from "../Options";
+import { CacheMap } from "../CacheMap.js";
+import { createNormalizedHashFunction, isLocKeyArrayEqual, QueryCacheEntry } from "../normalization.js";
+import { CacheSizeConfig } from "../Options.js";
 import {
   CacheItemMetadata
-} from "../eviction";
-import { estimateValueSize, parseSizeString } from "../utils/CacheSize";
-import LibLogger from "../logger";
+} from "../eviction/index.js";
+import { estimateValueSize, parseSizeString } from "../utils/CacheSize.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get("EnhancedMemoryCacheMap");
 

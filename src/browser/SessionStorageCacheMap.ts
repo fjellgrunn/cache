@@ -10,11 +10,11 @@ import {
   isComKey,
   isQueryMatch,
 } from "@fjell/core";
-import { CacheMap } from "../CacheMap";
+import { CacheMap } from "../CacheMap.js";
 import safeStringify from 'fast-safe-stringify';
-import { createNormalizedHashFunction, isLocKeyArrayEqual } from "../normalization";
-import { CacheItemMetadata } from "../eviction/EvictionStrategy";
-import LibLogger from "../logger";
+import { createNormalizedHashFunction, isLocKeyArrayEqual } from "../normalization.js";
+import { CacheItemMetadata } from "../eviction/EvictionStrategy.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get("SessionStorageCacheMap");
 

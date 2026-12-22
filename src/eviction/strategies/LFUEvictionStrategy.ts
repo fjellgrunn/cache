@@ -1,6 +1,6 @@
-import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy';
-import { DEFAULT_LFU_CONFIG, LFUConfig } from '../EvictionStrategyConfig';
-import { createValidatedConfig } from '../EvictionStrategyValidation';
+import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy.js';
+import { DEFAULT_LFU_CONFIG, LFUConfig } from '../EvictionStrategyConfig.js';
+import { createValidatedConfig } from '../EvictionStrategyValidation.js';
 
 /**
  * High-quality hash function for Count-Min Sketch based on FNV-1a

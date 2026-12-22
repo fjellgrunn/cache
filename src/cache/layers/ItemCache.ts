@@ -1,5 +1,5 @@
-import { CachedItem, ItemCacheLayer } from '../types/TwoLayerTypes';
-import LibLogger from '../../logger';
+import { CachedItem, ItemCacheLayer } from '../types/TwoLayerTypes.js';
+import LibLogger from '../../logger.js';
 
 const logger = LibLogger.get('ItemCache');
 

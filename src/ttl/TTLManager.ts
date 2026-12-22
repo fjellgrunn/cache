@@ -1,5 +1,5 @@
-import { CacheItemMetadata, CacheMapMetadataProvider } from '../eviction/EvictionStrategy';
-import LibLogger from '../logger';
+import { CacheItemMetadata, CacheMapMetadataProvider } from '../eviction/EvictionStrategy.js';
+import LibLogger from '../logger.js';
 
 const logger = LibLogger.get('TTLManager');
 

@@ -7,10 +7,10 @@ import {
   isItemKeyEqual,
   isValidItemKey,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import { estimateValueSize } from "../utils/CacheSize";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import { estimateValueSize } from "../utils/CacheSize.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('set');
 

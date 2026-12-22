@@ -1,17 +1,17 @@
 import { Coordinate, Item } from "@fjell/types";
 import { Instance as BaseInstance, Registry } from "@fjell/registry";
 import { ClientApi } from "@fjell/client-api";
-import { CacheMap } from "./CacheMap";
-import { createOperations, Operations } from "./Operations";
-import { createCacheMap, createOptions, Options } from "./Options";
-import { EvictionManager } from "./eviction/EvictionManager";
-import { createEvictionStrategy } from "./eviction/EvictionStrategyFactory";
-import { TTLManager } from "./ttl/TTLManager";
-import LibLogger from "./logger";
-import { CacheEventEmitter } from "./events/CacheEventEmitter";
-import { CacheEventListener, CacheSubscription, CacheSubscriptionOptions } from "./events/CacheEventTypes";
-import { CacheEventFactory } from "./events/CacheEventFactory";
-import { CacheStats, CacheStatsManager } from "./CacheStats";
+import { CacheMap } from "./CacheMap.js";
+import { createOperations, Operations } from "./Operations.js";
+import { createCacheMap, createOptions, Options } from "./Options.js";
+import { EvictionManager } from "./eviction/EvictionManager.js";
+import { createEvictionStrategy } from "./eviction/EvictionStrategyFactory.js";
+import { TTLManager } from "./ttl/TTLManager.js";
+import LibLogger from "./logger.js";
+import { CacheEventEmitter } from "./events/CacheEventEmitter.js";
+import { CacheEventListener, CacheSubscription, CacheSubscriptionOptions } from "./events/CacheEventTypes.js";
+import { CacheEventFactory } from "./events/CacheEventFactory.js";
+import { CacheStats, CacheStatsManager } from "./CacheStats.js";
 
 const logger = LibLogger.get('Cache');
 

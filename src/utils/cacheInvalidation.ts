@@ -1,9 +1,9 @@
 import { ComKey, LocKeyArray, PriKey } from "@fjell/types";
 import { isComKey, toKeyTypeArray } from "@fjell/core";
 import { Registry } from "@fjell/registry";
-import { Cache } from "../Cache";
-import { CacheEventFactory } from "../events/CacheEventFactory";
-import LibLogger from "../logger";
+import { Cache } from "../Cache.js";
+import { CacheEventFactory } from "../events/CacheEventFactory.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('cache', 'utils', 'cacheInvalidation');
 

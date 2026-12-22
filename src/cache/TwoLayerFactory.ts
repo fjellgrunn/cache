@@ -2,15 +2,15 @@ import {
   AllItemTypeArrays,
   Item
 } from "@fjell/types";
-import { CacheMap } from "../CacheMap";
-import { TwoLayerCacheMap } from "./layers/TwoLayerCacheMap";
-import { TwoLayerCacheOptions } from "./types/TwoLayerTypes";
-import { MemoryCacheMap } from "../memory/MemoryCacheMap";
-import { EnhancedMemoryCacheMap } from "../memory/EnhancedMemoryCacheMap";
-import { IndexDBCacheMap } from "../browser/IndexDBCacheMap";
-import { LocalStorageCacheMap } from "../browser/LocalStorageCacheMap";
-import { SessionStorageCacheMap } from "../browser/SessionStorageCacheMap";
-import LibLogger from "../logger";
+import { CacheMap } from "../CacheMap.js";
+import { TwoLayerCacheMap } from "./layers/TwoLayerCacheMap.js";
+import { TwoLayerCacheOptions } from "./types/TwoLayerTypes.js";
+import { MemoryCacheMap } from "../memory/MemoryCacheMap.js";
+import { EnhancedMemoryCacheMap } from "../memory/EnhancedMemoryCacheMap.js";
+import { IndexDBCacheMap } from "../browser/IndexDBCacheMap.js";
+import { LocalStorageCacheMap } from "../browser/LocalStorageCacheMap.js";
+import { SessionStorageCacheMap } from "../browser/SessionStorageCacheMap.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('TwoLayerFactory');
 

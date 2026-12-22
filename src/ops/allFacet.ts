@@ -5,8 +5,8 @@ import {
 import {
   createAllFacetWrapper,
 } from "@fjell/core";
-import { CacheContext } from "../CacheContext";
-import LibLogger from "../logger";
+import { CacheContext } from "../CacheContext.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('allFacet');
 

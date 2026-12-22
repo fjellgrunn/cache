@@ -4,9 +4,9 @@ import {
   CacheEventListener,
   CacheSubscription,
   CacheSubscriptionOptions
-} from "./CacheEventTypes";
-import { normalizeKeyValue } from "../normalization";
-import LibLogger from "../logger";
+} from "./CacheEventTypes.js";
+import { normalizeKeyValue } from "../normalization.js";
+import LibLogger from "../logger.js";
 
 const logger = LibLogger.get('CacheEventEmitter');
 

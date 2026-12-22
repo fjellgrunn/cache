@@ -1,6 +1,6 @@
-import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy';
-import { DEFAULT_TWO_QUEUE_CONFIG, TwoQueueConfig } from '../EvictionStrategyConfig';
-import { createValidatedConfig } from '../EvictionStrategyValidation';
+import { CacheItemMetadata, CacheMapMetadataProvider, EvictionContext, EvictionStrategy } from '../EvictionStrategy.js';
+import { DEFAULT_TWO_QUEUE_CONFIG, TwoQueueConfig } from '../EvictionStrategyConfig.js';
+import { createValidatedConfig } from '../EvictionStrategyValidation.js';
 
 /**
  * 2Q (Two Queues) eviction strategy with enhanced frequency tracking

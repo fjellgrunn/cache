@@ -2,9 +2,9 @@ import {
   CacheMapMetadataProvider,
   EvictionContext,
   EvictionStrategy
-} from './EvictionStrategy';
-import { estimateValueSize } from '../utils/CacheSize';
-import LibLogger from '../logger';
+} from './EvictionStrategy.js';
+import { estimateValueSize } from '../utils/CacheSize.js';
+import LibLogger from '../logger.js';
 
 const logger = LibLogger.get('EvictionManager');
 

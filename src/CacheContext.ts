@@ -1,12 +1,12 @@
 import { Coordinate, Item } from "@fjell/types";
 import { ClientApi } from "@fjell/client-api";
 import { Registry } from "@fjell/registry";
-import { CacheMap } from "./CacheMap";
-import { Options } from "./Options";
-import { CacheEventEmitter } from "./events/CacheEventEmitter";
-import { TTLManager } from "./ttl/TTLManager";
-import { EvictionManager } from "./eviction/EvictionManager";
-import { CacheStatsManager } from "./CacheStats";
+import { CacheMap } from "./CacheMap.js";
+import { Options } from "./Options.js";
+import { CacheEventEmitter } from "./events/CacheEventEmitter.js";
+import { TTLManager } from "./ttl/TTLManager.js";
+import { EvictionManager } from "./eviction/EvictionManager.js";
+import { CacheStatsManager } from "./CacheStats.js";
 
 /**
  * Context object that consolidates all cache-related parameters

@@ -1,20 +1,20 @@
 // Core eviction strategy interfaces and base class
 export {
   EvictionStrategy
-} from './EvictionStrategy';
+} from './EvictionStrategy.js';
 export type {
   CacheItemMetadata,
   CacheMapMetadataProvider,
   EvictionContext
-} from './EvictionStrategy';
-export { createEvictionStrategy } from './EvictionStrategyFactory';
-export { EvictionManager } from './EvictionManager';
+} from './EvictionStrategy.js';
+export { createEvictionStrategy } from './EvictionStrategyFactory.js';
+export { EvictionManager } from './EvictionManager.js';
 
 // Individual eviction strategy implementations
-export { LRUEvictionStrategy } from './strategies/LRUEvictionStrategy';
-export { LFUEvictionStrategy } from './strategies/LFUEvictionStrategy';
-export { FIFOEvictionStrategy } from './strategies/FIFOEvictionStrategy';
-export { MRUEvictionStrategy } from './strategies/MRUEvictionStrategy';
-export { RandomEvictionStrategy } from './strategies/RandomEvictionStrategy';
-export { ARCEvictionStrategy } from './strategies/ARCEvictionStrategy';
-export { TwoQueueEvictionStrategy } from './strategies/TwoQueueEvictionStrategy';
+export { LRUEvictionStrategy } from './strategies/LRUEvictionStrategy.js';
+export { LFUEvictionStrategy } from './strategies/LFUEvictionStrategy.js';
+export { FIFOEvictionStrategy } from './strategies/FIFOEvictionStrategy.js';
+export { MRUEvictionStrategy } from './strategies/MRUEvictionStrategy.js';
+export { RandomEvictionStrategy } from './strategies/RandomEvictionStrategy.js';
+export { ARCEvictionStrategy } from './strategies/ARCEvictionStrategy.js';
+export { TwoQueueEvictionStrategy } from './strategies/TwoQueueEvictionStrategy.js';

@@ -1,14 +1,14 @@
 import { Coordinate, Item } from "@fjell/types";
 import { ClientApi } from "@fjell/client-api";
 import { InstanceFactory as BaseInstanceFactory, Registry, RegistryHub } from "@fjell/registry";
-import { Instance } from "./Instance";
-import { createOperations } from "./Operations";
-import { createCacheMap, createOptions, Options, validateOptions } from "./Options";
-import { TTLManager } from "./ttl/TTLManager";
-import { EvictionManager } from "./eviction/EvictionManager";
-import { CacheEventEmitter } from "./events/CacheEventEmitter";
-import LibLogger from "./logger";
-import { CacheStatsManager } from "./CacheStats";
+import { Instance } from "./Instance.js";
+import { createOperations } from "./Operations.js";
+import { createCacheMap, createOptions, Options, validateOptions } from "./Options.js";
+import { TTLManager } from "./ttl/TTLManager.js";
+import { EvictionManager } from "./eviction/EvictionManager.js";
+import { CacheEventEmitter } from "./events/CacheEventEmitter.js";
+import LibLogger from "./logger.js";
+import { CacheStatsManager } from "./CacheStats.js";
 
 const logger = LibLogger.get("InstanceFactory");
 
