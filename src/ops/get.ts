@@ -258,15 +258,11 @@ async function executeGetLogic<
         const timestamp = Date.now();
         inFlightRequests.set(requestKeyStr, { promise: apiRequest, timestamp });
 
-        // Clean up the tracking when request completes (success or failure)
+        // A discarded finally() would create a second rejected promise when
+        // the request fails. Handle both outcomes here and let callers await
+        // the original request below.
         const cleanup = () => inFlightRequests.delete(requestKeyStr);
-
-        if (typeof apiRequest.finally === 'function') {
-          apiRequest.finally(cleanup);
-        } else {
-          // Fallback cleanup for promises without .finally()
-          apiRequest.then(cleanup, cleanup);
-        }
+        apiRequest.then(cleanup, cleanup);
       }
     } else {
       logger.debug('CACHE_OP: Using existing in-flight request', {

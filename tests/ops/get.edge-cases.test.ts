@@ -156,6 +156,35 @@ describe("get operation edge cases", () => {
       expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
+    it("rejects both callers of a failed GET without leaking a cleanup rejection and allows retry", async () => {
+      const key = { kt: "test", pk: "1" };
+      const error = new TypeError("Network error: Load failed");
+      const item = { key, name: "recovered" };
+      mockCacheMap.get.mockResolvedValue(null);
+      mockApi.get.mockRejectedValueOnce(error).mockResolvedValueOnce(item);
+
+      const unhandled: unknown[] = [];
+      const record = (reason: unknown) => { unhandled.push(reason); };
+      process.prependListener("unhandledRejection", record);
+      try {
+        const results = await Promise.allSettled([get(key, mockContext), get(key, mockContext)]);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
+        for (const result of results) {
+          expect(result).toMatchObject({ status: "rejected", reason: { cause: error } });
+        }
+        // Node reports orphaned rejections at the end of the current turn.
+        await new Promise<void>(resolve => setImmediate(resolve));
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off("unhandledRejection", record);
+      }
+
+      expect(mockCacheMap.set).not.toHaveBeenCalled();
+      const [, recovered] = await get(key, mockContext);
+      expect(recovered).toEqual(item);
+      expect(mockApi.get).toHaveBeenCalledTimes(2);
+    });
+
     it("should handle error in one request without affecting others", async () => {
       const error = new Error("API Error");
       
