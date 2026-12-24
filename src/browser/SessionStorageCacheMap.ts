@@ -1,3 +1,4 @@
+import { restoreEventDates } from './readItem.js';
 import {
   AllItemTypeArrays,
   ComKey,
@@ -123,7 +124,7 @@ export class SessionStorageCacheMap<
         const isSameOriginalKey = this.verificationHashFunction(parsed.originalKey) === currentVerificationHash;
         if (storedVerificationHash && storedVerificationHash === currentVerificationHash && isSameOriginalKey) {
           if (parsed.value == null) return null;
-          return parsed.value as V;
+          return restoreEventDates<V>(parsed.value);
         }
       }
       return null;
@@ -164,7 +165,7 @@ export class SessionStorageCacheMap<
       });
       
       const errorMsg = isQuotaError
-        ? 'SessionStorage quota exceeded. Try clearing old cache data or reducing cache size.'
+        ? 'Failed to store item in sessionStorage: SessionStorage quota exceeded. Try clearing old cache data or reducing cache size.'
         : `Failed to store item in sessionStorage: ${error?.message || error}`;
       
       throw new Error(errorMsg);
@@ -309,7 +310,7 @@ export class SessionStorageCacheMap<
             parsed.originalVerificationHash &&
             this.verificationHashFunction(parsed.originalKey) === parsed.originalVerificationHash
           ) {
-            values.push(parsed.value);
+            values.push(restoreEventDates<V>(parsed.value));
           }
         } catch (itemError) {
           // Skip items that can't be parsed or are invalid
@@ -470,6 +471,16 @@ export class SessionStorageCacheMap<
     }
   }
 
+  public async getQueryHashes(): Promise<string[]> {
+    const prefix = `${this.keyPrefix}:query:`;
+    const hashes: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith(prefix)) hashes.push(key.slice(prefix.length));
+    }
+    return hashes;
+  }
+
   public async clearQueryResults(): Promise<void> {
     logger.trace('clearQueryResults');
     const queryPrefix = `${this.keyPrefix}:query:`;
@@ -618,7 +629,8 @@ export class SessionStorageCacheMap<
         if (!stored) continue;
 
         try {
-          const itemKeys = JSON.parse(stored);
+          const entry = JSON.parse(stored);
+          const itemKeys = Array.isArray(entry) ? entry : entry?.itemKeys;
           if (Array.isArray(itemKeys)) {
             const queryReferencesInvalidatedKey = itemKeys.some(itemKey => {
               const hashedItemKey = this.normalizedHashFunction(itemKey);

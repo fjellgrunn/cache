@@ -1,3 +1,5 @@
+import type { PaginationMetadata } from "@fjell/types";
+
 /**
  * Two-Layer Cache Architecture Types
  * Separates item storage from query result storage to prevent cache poisoning
@@ -34,6 +36,7 @@ export interface QueryResult {
 }
 
 export interface QueryMetadata {
+  pagination?: PaginationMetadata;
   queryType: string;
   isComplete: boolean;
   createdAt: Date;

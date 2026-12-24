@@ -1,3 +1,4 @@
+import { readScope } from './requestScope.js';
 import {
   Item,
   LocKeyArray
@@ -74,6 +75,8 @@ async function executeFindOneLogic<
   }
 
   // Generate query hash for caching
+  const scope = readScope(cacheMap);
+  if (scope.barrier) await scope.barrier;
   const queryHash = createFinderHash(finder, finderParams, locations);
   logger.debug('QUERY_CACHE: Generated query hash for findOne()', {
     queryHash,
@@ -111,7 +114,7 @@ async function executeFindOneLogic<
         queryHash,
         itemKey: JSON.stringify(itemKey)
       });
-      cacheMap.deleteQueryResult(queryHash);
+      await scope.commit(() => cacheMap.deleteQueryResult(queryHash));
     }
   } else {
     logger.debug('QUERY_CACHE: Cache MISS - No cached query result found', { queryHash });
@@ -144,39 +147,41 @@ async function executeFindOneLogic<
     queryHash,
     itemKey: JSON.stringify(ret.key)
   });
-  await cacheMap.set(ret.key, ret);
+  await scope.commit(async () => {
+    await cacheMap.set(ret.key, ret);
 
-  // Set TTL metadata for the newly cached item
-  const keyStr = JSON.stringify(ret.key);
-  ttlManager.onItemAdded(keyStr, cacheMap);
+    // Set TTL metadata for the newly cached item
+    const keyStr = JSON.stringify(ret.key);
+    ttlManager.onItemAdded(keyStr, cacheMap);
 
-  // Handle eviction for the newly cached item
-  const evictedKeys = await context.evictionManager.onItemAdded(keyStr, ret, cacheMap);
-  // Remove evicted items from cache
-  for (const evictedKey of evictedKeys) {
-    const parsedKey = JSON.parse(evictedKey);
-    await cacheMap.delete(parsedKey);
-    logger.debug('QUERY_CACHE: Evicted item due to cache limits', {
-      evictedKey,
-      queryHash
+    // Handle eviction for the newly cached item
+    const evictedKeys = await context.evictionManager.onItemAdded(keyStr, ret, cacheMap);
+    // Remove evicted items from cache
+    for (const evictedKey of evictedKeys) {
+      const parsedKey = JSON.parse(evictedKey);
+      await cacheMap.delete(parsedKey);
+      logger.debug('QUERY_CACHE: Evicted item due to cache limits', {
+        evictedKey,
+        queryHash
+      });
+    }
+
+    // Store query result (single item key) in query cache
+    await cacheMap.setQueryResult(queryHash, [ret.key]);
+    logger.debug('QUERY_CACHE: Stored query result in query cache', {
+      queryHash,
+      itemKey: JSON.stringify(ret.key)
     });
-  }
 
-  // Store query result (single item key) in query cache
-  await cacheMap.setQueryResult(queryHash, [ret.key]);
-  logger.debug('QUERY_CACHE: Stored query result in query cache', {
-    queryHash,
-    itemKey: JSON.stringify(ret.key)
-  });
+    // Emit query event
+    const event = CacheEventFactory.createQueryEvent<V, S, L1, L2, L3, L4, L5>(finderParams, locations, [ret]);
+    eventEmitter.emit(event);
+    logger.debug('QUERY_CACHE: Emitted query event', { queryHash });
 
-  // Emit query event
-  const event = CacheEventFactory.createQueryEvent<V, S, L1, L2, L3, L4, L5>(finderParams, locations, [ret]);
-  eventEmitter.emit(event);
-  logger.debug('QUERY_CACHE: Emitted query event', { queryHash });
-
-  logger.debug('QUERY_CACHE: findOne() operation completed', {
-    queryHash,
-    itemKey: JSON.stringify(ret.key)
+    logger.debug('QUERY_CACHE: findOne() operation completed', {
+      queryHash,
+      itemKey: JSON.stringify(ret.key)
+    });
   });
   return ret;
 }

@@ -6,6 +6,7 @@ import { ClientApi } from '@fjell/client-api';
 import { AllOperationResult, ComKey, Item, LocKeyArray, PriKey, UUID } from '@fjell/types';
 import { NotFoundError } from '@fjell/http-api';
 import { createQueryHash } from '../../src/normalization';
+import { pageKey } from '../../src/ops/page';
 import { createCoordinate } from '@fjell/core';
 
 describe('all operation', () => {
@@ -56,7 +57,7 @@ describe('all operation', () => {
     // Mock CacheMap
     mockCacheMap = {
       get: vi.fn(),
-      getQueryResult: vi.fn(),
+      getQueryResultWithMetadata: vi.fn(),
       set: vi.fn(),
       setQueryResult: vi.fn(),
       deleteQueryResult: vi.fn(),
@@ -130,7 +131,7 @@ describe('all operation', () => {
       const mockResult = createResult(items);
 
       vi.mocked(mockApi.all).mockResolvedValue(mockResult);
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       const [resultContext, result] = await all(query, testLocations, context);
 
@@ -145,7 +146,10 @@ describe('all operation', () => {
       const query = { limit: 10 };
       const cachedItemKeys = [testItem1.key, testItem2.key];
 
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(cachedItemKeys);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue({
+        itemKeys: cachedItemKeys,
+        metadata: { pagination: { returned: cachedItemKeys.length, total: 12, limit: 10, offset: 0, hasMore: true } }
+      });
       vi.mocked(mockCacheMap.get)
         .mockResolvedValueOnce(testItem1)
         .mockResolvedValueOnce(testItem2);
@@ -154,6 +158,7 @@ describe('all operation', () => {
 
       expect(resultContext).toBe(context);
       expect(result.items).toEqual([testItem1, testItem2]);
+      expect(result.metadata).toEqual({ returned: 2, total: 12, limit: 10, offset: 0, hasMore: true });
       expect(mockApi.all).not.toHaveBeenCalled();
       expect(mockCacheMap.get).toHaveBeenCalledWith(testItem1.key);
       expect(mockCacheMap.get).toHaveBeenCalledWith(testItem2.key);
@@ -163,7 +168,10 @@ describe('all operation', () => {
       const query = { limit: 10 };
       const cachedItemKeys = [testItem1.key, testItem2.key];
 
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(cachedItemKeys);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue({
+        itemKeys: cachedItemKeys,
+        metadata: { pagination: { returned: cachedItemKeys.length, total: 12, limit: 10, offset: 0, hasMore: true } }
+      });
       vi.mocked(mockCacheMap.get)
         .mockResolvedValueOnce(testItem1)
         .mockResolvedValueOnce(null); // Second item missing
@@ -183,16 +191,17 @@ describe('all operation', () => {
       const items = [testItem1, testItem2];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await all(query, testLocations, context);
 
-      const expectedQueryHash = createQueryHash('test', query, testLocations);
+      const expectedQueryHash = pageKey('all', createQueryHash('test', { ...query, offset: 0 }, testLocations), 'test');
       const expectedItemKeys = [testItem1.key, testItem2.key];
 
       expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(
         expectedQueryHash,
-        expectedItemKeys
+        expectedItemKeys,
+        { locations: testLocations, pagination: createResult(items).metadata }
       );
     });
 
@@ -201,7 +210,7 @@ describe('all operation', () => {
       const items = [testItem1, testItem2];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await all(query, testLocations, context);
 
@@ -233,7 +242,7 @@ describe('all operation', () => {
 
       const [resultContext, result] = await all(query, testLocations, context);
 
-      expect(mockCacheMap.getQueryResult).not.toHaveBeenCalled();
+      expect(mockCacheMap.getQueryResultWithMetadata!).not.toHaveBeenCalled();
       expect(mockCacheMap.get).not.toHaveBeenCalled();
       expect(mockApi.all).toHaveBeenCalledWith(query, testLocations, undefined);
       expect(mockCacheMap.set).not.toHaveBeenCalled();
@@ -250,7 +259,7 @@ describe('all operation', () => {
 
       const [resultContext, result] = await all(query, testLocations, context);
 
-      expect(mockCacheMap.getQueryResult).not.toHaveBeenCalled();
+      expect(mockCacheMap.getQueryResultWithMetadata!).not.toHaveBeenCalled();
       expect(mockCacheMap.get).not.toHaveBeenCalled();
       expect(mockApi.all).toHaveBeenCalledWith(query, testLocations, undefined);
       expect(mockCacheMap.set).not.toHaveBeenCalled();
@@ -267,7 +276,7 @@ describe('all operation', () => {
 
       await expect(all(query, testLocations, context)).rejects.toThrow('API Error');
 
-      expect(mockCacheMap.getQueryResult).not.toHaveBeenCalled();
+      expect(mockCacheMap.getQueryResultWithMetadata!).not.toHaveBeenCalled();
       expect(mockCacheMap.get).not.toHaveBeenCalled();
       expect(mockApi.all).toHaveBeenCalledWith(query, testLocations, undefined);
       expect(mockCacheMap.set).not.toHaveBeenCalled();
@@ -281,17 +290,18 @@ describe('all operation', () => {
       const notFoundError = new NotFoundError('Not found', 'TEST_ERROR', { details: 'No items found' });
 
       vi.mocked(mockApi.all).mockRejectedValue(notFoundError);
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       const [resultContext, result] = await all(query, testLocations, context);
 
       expect(resultContext).toBe(context);
       expect(result.items).toEqual([]);
 
-      const expectedQueryHash = createQueryHash('test', query, testLocations);
+      const expectedQueryHash = pageKey('all', createQueryHash('test', { ...query, offset: 0 }, testLocations), 'test');
       expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(
         expectedQueryHash,
-        []
+        [],
+        { locations: testLocations, pagination: { total: 0, returned: 0, offset: 0, limit: 5, hasMore: false } }
       );
     });
 
@@ -300,7 +310,7 @@ describe('all operation', () => {
       const apiError = new Error('API failure');
 
       vi.mocked(mockApi.all).mockRejectedValue(apiError);
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await expect(all(query, testLocations, context)).rejects.toThrow('API failure');
     });
@@ -313,17 +323,17 @@ describe('all operation', () => {
       const items = [testItem1];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await all(query1, testLocations, context);
       await all(query2, testLocations, context);
 
-      const hash1 = createQueryHash('test', query1, testLocations);
-      const hash2 = createQueryHash('test', query2, testLocations);
+      const hash1 = pageKey('all', createQueryHash('test', { ...query1, offset: 0 }, testLocations), 'test');
+      const hash2 = pageKey('all', createQueryHash('test', { ...query2, offset: 0 }, testLocations), 'test');
 
       expect(hash1).not.toBe(hash2);
-      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(hash1, [testItem1.key]);
-      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(hash2, [testItem1.key]);
+      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(hash1, [testItem1.key], { locations: testLocations, pagination: createResult([testItem1]).metadata });
+      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(hash2, [testItem1.key], { locations: testLocations, pagination: createResult([testItem1]).metadata });
     });
 
     it('should generate different hashes for different locations', async () => {
@@ -333,13 +343,13 @@ describe('all operation', () => {
       const items = [testItem1];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await all(query, locations1, context);
       await all(query, locations2, context);
 
-      const hash1 = createQueryHash('test', query, locations1);
-      const hash2 = createQueryHash('test', query, locations2);
+      const hash1 = pageKey('all', createQueryHash('test', { ...query, offset: 0 }, locations1), 'test');
+      const hash2 = pageKey('all', createQueryHash('test', { ...query, offset: 0 }, locations2), 'test');
 
       expect(hash1).not.toBe(hash2);
     });
@@ -350,7 +360,7 @@ describe('all operation', () => {
       const items = [testItem1, testItem2];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       const [resultContext, result] = await all(undefined, undefined, context);
 
@@ -364,7 +374,7 @@ describe('all operation', () => {
       const items = [testItem1];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       const [resultContext, result] = await all(query, [], context);
 
@@ -379,7 +389,10 @@ describe('all operation', () => {
       const query = { limit: 10 };
       const cachedItemKeys = [testItem1.key, testItem2.key];
 
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(cachedItemKeys);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue({
+        itemKeys: cachedItemKeys,
+        metadata: { pagination: { returned: cachedItemKeys.length, total: 12, limit: 10, offset: 0, hasMore: true } }
+      });
       vi.mocked(mockCacheMap.get).mockResolvedValue(null); // First item missing
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult([testItem1, testItem2]));
@@ -395,7 +408,10 @@ describe('all operation', () => {
       const testItem4: TestItem = { key: { kt: 'test', pk: '4' as UUID }, id: '4', name: 'Item 4', value: 400 } as TestItem;
       const cachedItemKeys = [testItem1.key, testItem2.key, testItem4.key];
 
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(cachedItemKeys);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue({
+        itemKeys: cachedItemKeys,
+        metadata: { pagination: { returned: cachedItemKeys.length, total: 12, limit: 10, offset: 0, hasMore: true } }
+      });
       vi.mocked(mockCacheMap.get)
         .mockResolvedValueOnce(testItem1)
         .mockResolvedValueOnce(testItem2)
@@ -416,7 +432,7 @@ describe('all operation', () => {
       const items = [testItem1];
 
       vi.mocked(mockApi.all).mockResolvedValue(createResult(items));
-      vi.mocked(mockCacheMap.getQueryResult).mockResolvedValue(null);
+      vi.mocked(mockCacheMap.getQueryResultWithMetadata!).mockResolvedValue(null);
 
       await all(query, testLocations, context);
 

@@ -1,3 +1,4 @@
+import { invalidateReads } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -122,32 +123,48 @@ async function executeAllActionLogic<
     const modifiedItems: V[] = [];
     const newItems: V[] = [];
 
-    for (const v of ret) {
-      // Check if this item existed before the action
-      const existedBefore = existingItems.some(existing =>
-        JSON.stringify(existing.key) === JSON.stringify(v.key)
-      );
+    await invalidateReads(cacheMap, async () => {
+      for (const v of ret) {
+        // Check if this item existed before the action
+        const existedBefore = existingItems.some(existing =>
+          JSON.stringify(existing.key) === JSON.stringify(v.key)
+        );
 
-      if (existedBefore) {
-        modifiedItems.push(v);
-      } else {
-        newItems.push(v);
+        if (existedBefore) {
+          modifiedItems.push(v);
+        } else {
+          newItems.push(v);
+        }
+
+        await cacheMap.set(v.key, v);
+
+        // Set TTL metadata for the newly cached item
+        const keyStr = JSON.stringify(v.key);
+        await context.ttlManager.onItemAdded(keyStr, cacheMap);
+
+        // Handle eviction for the newly cached item
+        const evictedKeys = await context.evictionManager.onItemAdded(keyStr, v, cacheMap);
+        // Remove evicted items from cache
+        for (const evictedKey of evictedKeys) {
+          const parsedKey = JSON.parse(evictedKey);
+          await cacheMap.delete(parsedKey);
+        }
       }
 
-      await cacheMap.set(v.key, v);
-
-      // Set TTL metadata for the newly cached item
-      const keyStr = JSON.stringify(v.key);
-      context.ttlManager.onItemAdded(keyStr, cacheMap);
-
-      // Handle eviction for the newly cached item
-      const evictedKeys = await context.evictionManager.onItemAdded(keyStr, v, cacheMap);
-      // Remove evicted items from cache
-      for (const evictedKey of evictedKeys) {
-        const parsedKey = JSON.parse(evictedKey);
-        await cacheMap.delete(parsedKey);
+      // Also invalidate individual item keys for modified items to ensure
+      // any cached individual item data is cleared
+      if (modifiedItems.length > 0) {
+        const modifiedKeys = modifiedItems.map(item => item.key);
+        logger.debug('Invalidating individual item keys for modified items', {
+          keyCount: modifiedKeys.length,
+          keys: modifiedKeys
+        });
+        await cacheMap.invalidateItemKeys(modifiedKeys);
       }
-    }
+
+      // Clear query results since items were modified
+      await cacheMap.clearQueryResults();
+    });
 
     // Emit individual item events for each modified/created item
     // This ensures individual item caches are properly invalidated
@@ -171,20 +188,6 @@ async function executeAllActionLogic<
       );
       eventEmitter.emit(itemEvent);
     }
-
-    // Also invalidate individual item keys for modified items to ensure
-    // any cached individual item data is cleared
-    if (modifiedItems.length > 0) {
-      const modifiedKeys = modifiedItems.map(item => item.key);
-      logger.debug('Invalidating individual item keys for modified items', {
-        keyCount: modifiedKeys.length,
-        keys: modifiedKeys
-      });
-      await cacheMap.invalidateItemKeys(modifiedKeys);
-    }
-
-    // Clear query results since items were modified
-    await cacheMap.clearQueryResults();
 
     // Emit query invalidated event so components can react
     logger.debug('Emitting query_invalidated event after allAction', {

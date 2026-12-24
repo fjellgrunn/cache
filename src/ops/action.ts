@@ -1,3 +1,4 @@
+import { invalidateReads } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -70,7 +71,7 @@ async function executeActionLogic<
 
   // Invalidate the item key before executing the action
   logger.debug('Invalidating item key before action', { key });
-  cacheMap.invalidateItemKeys([key]);
+  await cacheMap.invalidateItemKeys([key]);
 
   // Clear query results — actions can change fields that affect query membership
   // (selective invalidateItemKeys only drops queries that already contained the key)
@@ -97,29 +98,32 @@ async function executeActionLogic<
     }
   }
 
-  // Cache the result after the action
-  logger.debug('Caching action result', { updatedKey: updated.key });
-  cacheMap.set(updated.key, updated);
+  await invalidateReads(cacheMap, async () => {
+    await cacheMap.clearQueryResults();
+    // Cache the result after the action
+    logger.debug('Caching action result', { updatedKey: updated.key });
+    await cacheMap.set(updated.key, updated);
 
-  // Set TTL metadata for the newly cached item
-  const keyStr = JSON.stringify(updated.key);
-  context.ttlManager.onItemAdded(keyStr, cacheMap);
+    // Set TTL metadata for the newly cached item
+    const keyStr = JSON.stringify(updated.key);
+    await context.ttlManager.onItemAdded(keyStr, cacheMap);
 
-  // Handle eviction for the newly cached item
-  const evictedKeys = await context.evictionManager.onItemAdded(keyStr, updated, cacheMap);
-  // Remove evicted items from cache
-  for (const evictedKey of evictedKeys) {
-    try {
-      const parsedKey = JSON.parse(evictedKey);
-      await cacheMap.delete(parsedKey);
-    } catch (error) {
-      logger.error('Failed to parse evicted key during deletion', {
-        evictedKey,
-        error: error instanceof Error ? error.message : String(error)
-      });
-      // Continue processing other keys rather than failing completely
+    // Handle eviction for the newly cached item
+    const evictedKeys = await context.evictionManager.onItemAdded(keyStr, updated, cacheMap);
+    // Remove evicted items from cache
+    for (const evictedKey of evictedKeys) {
+      try {
+        const parsedKey = JSON.parse(evictedKey);
+        await cacheMap.delete(parsedKey);
+      } catch (error) {
+        logger.error('Failed to parse evicted key during deletion', {
+          evictedKey,
+          error: error instanceof Error ? error.message : String(error)
+        });
+        // Continue processing other keys rather than failing completely
+      }
     }
-  }
+  });
 
   // Emit item updated event
   logger.debug('Emitting itemUpdated event after action', {

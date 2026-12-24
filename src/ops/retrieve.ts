@@ -1,3 +1,4 @@
+import { readScope } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -83,6 +84,8 @@ export const retrieve = async <
     }
   }
 
+  const { barrier } = readScope(cacheMap);
+  if (barrier) await barrier;
   const containsItemKey = await cacheMap.includesKey(key);
   logger.debug('CACHE_OP: Cache key check completed', {
     key: keyStr,

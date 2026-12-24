@@ -681,9 +681,9 @@ describe('SessionStorageCacheMap', () => {
         // Composite items should remain
         expect(await cacheMap.get(comKey1)).toEqual(testItems[2]);
 
-        // Query results should be cleared
+        // Only query1 contains a removed key.
         expect(await cacheMap.hasQueryResult('query1')).toBe(false);
-        expect(await cacheMap.hasQueryResult('query2')).toBe(false);
+        expect(await cacheMap.getQueryResult('query2')).toEqual([comKey1]);
       });
 
       it('should invalidate items in specific location', async () => {
@@ -700,8 +700,8 @@ describe('SessionStorageCacheMap', () => {
         expect(await cacheMap.get(priKey1)).toEqual(testItems[0]);
         expect(await cacheMap.get(priKey2)).toEqual(testItems[1]);
 
-        // Query results should be cleared
-        expect(await cacheMap.hasQueryResult('query1')).toBe(false);
+        // Only query2 contains a removed key.
+        expect(await cacheMap.getQueryResult('query1')).toEqual([priKey1, priKey2]);
         expect(await cacheMap.hasQueryResult('query2')).toBe(false);
       });
 
@@ -715,9 +715,9 @@ describe('SessionStorageCacheMap', () => {
         // All items should still be present
         expect(await cacheMap.keys()).toHaveLength(3);
 
-        // But query results should still be cleared
-        expect(await cacheMap.hasQueryResult('query1')).toBe(false);
-        expect(await cacheMap.hasQueryResult('query2')).toBe(false);
+        // A location with no matches cannot invalidate unrelated queries.
+        expect(await cacheMap.getQueryResult('query1')).toEqual([priKey1, priKey2]);
+        expect(await cacheMap.getQueryResult('query2')).toEqual([comKey1]);
       });
 
       it('should properly identify primary vs composite keys', async () => {

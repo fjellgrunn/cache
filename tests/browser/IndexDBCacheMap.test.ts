@@ -240,7 +240,9 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
 
       expect(await cacheMap.hasQueryResult(queryHash)).toBe(true);
 
+      const deletePersisted = vi.spyOn(cacheMap.asyncCache, 'deleteQueryResult').mockResolvedValue();
       await cacheMap.deleteQueryResult(queryHash);
+      expect(deletePersisted).toHaveBeenCalledWith(queryHash);
       expect(await cacheMap.hasQueryResult(queryHash)).toBe(false);
     });
 
@@ -260,13 +262,14 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
       await cacheMap.set(priKey1, testItem1);
       await cacheMap.set(priKey2, testItem2);
 
-      expect(() => {
-        cacheMap.invalidateItemKeys([priKey1, priKey2]);
-      }).not.toThrow();
+      await cacheMap.setQueryResult('both', [priKey1, priKey2]);
+      await cacheMap.invalidateItemKeys([priKey1, priKey2]);
 
-      // Items should still be in memory cache (invalidateItemKeys only clears query results)
-      expect(await cacheMap.includesKey(priKey1)).toBe(true);
-      expect(await cacheMap.includesKey(priKey2)).toBe(true);
+      // CacheMap invalidates both the requested items and related queries.
+      expect(await cacheMap.includesKey(priKey1)).toBe(false);
+      expect(await cacheMap.includesKey(priKey2)).toBe(false);
+      expect(await cacheMap.hasQueryResult('both')).toBe(false);
+      expect(await cacheMap.asyncCache.getQueryResult('both')).toBeNull();
     });
 
     it('should support location invalidation', async () => {
@@ -432,13 +435,13 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
       cacheMap.asyncCache.delete = mockDelete;
 
       cacheMap.set(priKey1, testItem1);
-      cacheMap.delete(priKey1);
+      const sync = cacheMap.delete(priKey1);
 
       // Should immediately be removed from memory
       expect(await cacheMap.get(priKey1)).toBeNull();
 
-      // Wait for async operation to complete
-      await new Promise(resolve => setTimeout(resolve, 10));
+      // The memory assertion above must pass before persistence finishes.
+      await sync;
 
       // Should trigger async sync
       expect(mockDelete).toHaveBeenCalledWith(priKey1);
@@ -450,13 +453,13 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
       cacheMap.asyncCache.delete = mockDelete;
 
       cacheMap.set(priKey1, testItem1);
-      cacheMap.delete(priKey1);
+      const sync = cacheMap.delete(priKey1);
 
       // Memory cache should be updated regardless of sync failure
       expect(await cacheMap.get(priKey1)).toBeNull();
 
-      // Wait for async operation to complete
-      await new Promise(resolve => setTimeout(resolve, 10));
+      // The memory assertion above must pass before persistence finishes.
+      await sync;
 
       // Should have attempted sync
       expect(mockDelete).toHaveBeenCalledWith(priKey1);
@@ -470,13 +473,13 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
       cacheMap.asyncCache.clear = mockClear;
 
       cacheMap.set(priKey1, testItem1);
-      cacheMap.clear();
+      const sync = cacheMap.clear();
 
       // Should immediately be cleared from memory
       expect(await cacheMap.keys()).toHaveLength(0);
 
-      // Wait for async operation to complete
-      await new Promise(resolve => setTimeout(resolve, 10));
+      // The memory assertion above must pass before persistence finishes.
+      await sync;
 
       // Should trigger async sync
       expect(mockClear).toHaveBeenCalled();
@@ -488,13 +491,13 @@ describe('IndexDBCacheMap (Synchronous Wrapper)', () => {
       cacheMap.asyncCache.clear = mockClear;
 
       cacheMap.set(priKey1, testItem1);
-      cacheMap.clear();
+      const sync = cacheMap.clear();
 
       // Memory cache should be cleared regardless of sync failure
       expect(await cacheMap.keys()).toHaveLength(0);
 
-      // Wait for async operation to complete
-      await new Promise(resolve => setTimeout(resolve, 10));
+      // The memory assertion above must pass before persistence finishes.
+      await sync;
 
       // Should have attempted sync
       expect(mockClear).toHaveBeenCalled();

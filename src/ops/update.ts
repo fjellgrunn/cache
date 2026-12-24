@@ -1,3 +1,4 @@
+import { invalidateReads } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -74,7 +75,7 @@ async function executeUpdateLogic<
 
   // Invalidate the item key before executing the update
   logger.debug('Invalidating item key before update', { key });
-  cacheMap.invalidateItemKeys([key]);
+  await cacheMap.invalidateItemKeys([key]);
 
   // Also clear query results since this item might be included in cached queries
   await cacheMap.clearQueryResults();
@@ -96,41 +97,45 @@ async function executeUpdateLogic<
     const updated = await api.update(key, v);
     const apiDuration = Date.now() - startTime;
 
-    // Cache the result after the update
-    logger.debug('CACHE_OP: Caching update result', {
-      operation: 'update',
-      updatedKey: JSON.stringify(updated.key)
+    const { updatedKeyStr, evictedKeys } = await invalidateReads(cacheMap, async () => {
+      await cacheMap.clearQueryResults();
+      // Cache the result after the update
+      logger.debug('CACHE_OP: Caching update result', {
+        operation: 'update',
+        updatedKey: JSON.stringify(updated.key)
+      });
+      await cacheMap.set(updated.key, updated);
+
+      // Verify what was cached
+      const cachedItem = await cacheMap.get(updated.key);
+
+      // Create base metadata if it doesn't exist (needed for TTL and eviction)
+      const updatedKeyStr = JSON.stringify(updated.key);
+      const metadata = await cacheMap.getMetadata(updatedKeyStr);
+      if (!metadata) {
+        const now = Date.now();
+        const baseMetadata = {
+          key: updatedKeyStr,
+          addedAt: now,
+          lastAccessedAt: now,
+          accessCount: 1,
+          estimatedSize: estimateValueSize(updated)
+        };
+        await cacheMap.setMetadata(updatedKeyStr, baseMetadata);
+      }
+
+      // Set TTL metadata for the newly cached item
+      await context.ttlManager.onItemAdded(updatedKeyStr, cacheMap);
+
+      // Handle eviction for the newly cached item
+      const evictedKeys = await context.evictionManager.onItemAdded(updatedKeyStr, updated, cacheMap);
+      // Remove evicted items from cache
+      for (const evictedKey of evictedKeys) {
+        const parsedKey = JSON.parse(evictedKey);
+        await cacheMap.delete(parsedKey);
+      }
+      return { updatedKeyStr, evictedKeys };
     });
-    await cacheMap.set(updated.key, updated);
-
-    // Verify what was cached
-    const cachedItem = await cacheMap.get(updated.key);
-
-    // Create base metadata if it doesn't exist (needed for TTL and eviction)
-    const updatedKeyStr = JSON.stringify(updated.key);
-    const metadata = await cacheMap.getMetadata(updatedKeyStr);
-    if (!metadata) {
-      const now = Date.now();
-      const baseMetadata = {
-        key: updatedKeyStr,
-        addedAt: now,
-        lastAccessedAt: now,
-        accessCount: 1,
-        estimatedSize: estimateValueSize(updated)
-      };
-      await cacheMap.setMetadata(updatedKeyStr, baseMetadata);
-    }
-
-    // Set TTL metadata for the newly cached item
-    await context.ttlManager.onItemAdded(updatedKeyStr, cacheMap);
-
-    // Handle eviction for the newly cached item
-    const evictedKeys = await context.evictionManager.onItemAdded(updatedKeyStr, updated, cacheMap);
-    // Remove evicted items from cache
-    for (const evictedKey of evictedKeys) {
-      const parsedKey = JSON.parse(evictedKey);
-      await cacheMap.delete(parsedKey);
-    }
 
     // Emit events
     const itemEvent = CacheEventFactory.itemUpdated(updated.key, updated as V, previousItem, 'api');

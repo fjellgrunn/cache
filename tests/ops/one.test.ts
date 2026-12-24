@@ -260,7 +260,7 @@ describe('one operation', () => {
       expect(mockCacheMap.getQueryResult).toHaveBeenCalledWith(queryHash);
       expect(mockApi.one).toHaveBeenCalledWith(query, []);
       expect(mockCacheMap.set).not.toHaveBeenCalled();
-      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(queryHash, []);
+      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(queryHash, [], { locations: [] });
     });
 
     it('should work with locations parameter', async () => {
@@ -338,7 +338,7 @@ describe('one operation', () => {
 
       expect(resultContext).toBe(context);
       expect(result).toBeNull();
-      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(queryHash, []);
+      expect(mockCacheMap.setQueryResult).toHaveBeenCalledWith(queryHash, [], { locations: [] });
       expect(mockCacheMap.set).not.toHaveBeenCalled();
     });
 

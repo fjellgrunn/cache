@@ -141,7 +141,7 @@ export const createCache = <
   const completeOptions = createOptions(options);
 
   // Create the cache map using the options
-  const cacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, completeOptions);
+  const cacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, completeOptions, coordinate.scopes);
 
   // Get the primary key type from the coordinate
   const pkType = coordinate.kta[0] as S;

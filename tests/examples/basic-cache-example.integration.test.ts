@@ -139,7 +139,7 @@ describe('Basic Cache Example Integration Tests', () => {
         async all() {
           apiCallCount.count++;
           const items = Array.from(storage.values());
-          return { items, metadata: { total: items.length, hasMore: false } };
+          return { items, metadata: { total: items.length, returned: items.length, offset: 0, hasMore: false } };
         },
         async get(key: PriKey<'test'>) {
           apiCallCount.count++;
@@ -226,7 +226,7 @@ describe('Basic Cache Example Integration Tests', () => {
           operationCount++;
           await new Promise(resolve => setTimeout(resolve, 10));
           const items = Array.from(storage.values());
-          return { items, metadata: { total: items.length, hasMore: false } };
+          return { items, metadata: { total: items.length, returned: items.length, offset: 0, hasMore: false } };
         }
       };
 
@@ -287,7 +287,7 @@ describe('Basic Cache Example Integration Tests', () => {
         },
         async all() {
           const items = Array.from(storage.values());
-          return { items, metadata: { total: items.length, hasMore: false } };
+          return { items, metadata: { total: items.length, returned: items.length, offset: 0, hasMore: false } };
         }
       };
 
@@ -466,7 +466,7 @@ describe('Basic Cache Example Integration Tests', () => {
             items = items.filter(item => item.status === query.status);
           }
 
-          return { items, metadata: { total: items.length, hasMore: false } };
+          return { items, metadata: { total: items.length, returned: items.length, offset: 0, hasMore: false } };
         },
         async one(query?: any) {
           const result = await this.all!(query);

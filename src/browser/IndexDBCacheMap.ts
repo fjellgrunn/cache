@@ -58,6 +58,10 @@ export class IndexDBCacheMap<
   // IndexedDB for persistence
   public asyncCache: AsyncIndexDBCacheMap<V, S, L1, L2, L3, L4, L5>;
 
+  private readonly initialized: Promise<void>;
+  private startupDeletes: Set<string> | null = new Set();
+  private readonly pendingQueries = new Map<string, Promise<QueryCacheEntry | null>>();
+
   // Background sync management
   private syncInterval: NodeJS.Timeout | null = null;
   private pendingOperations: Array<{
@@ -81,7 +85,9 @@ export class IndexDBCacheMap<
     this.asyncCache = new AsyncIndexDBCacheMap<V, S, L1, L2, L3, L4, L5>(types, dbName, storeName, version);
 
     // Initialize from IndexedDB and start background sync
-    this.initializeFromIndexedDB();
+    this.initialized = this.initializeFromIndexedDB().finally(() => {
+      this.startupDeletes = null;
+    });
     this.startPeriodicSync();
   }
 
@@ -93,12 +99,13 @@ export class IndexDBCacheMap<
       let errorCount = 0;
 
       for (const key of keys) {
+        if (!this.startupDeletes) break;
         try {
           const hashedKey = this.normalizedHashFunction(key);
           // Only load if not already in memory cache
           if (!this.memoryMap[hashedKey]) {
             const value = await this.asyncCache.get(key);
-            if (value) {
+            if (value && this.startupDeletes && !this.startupDeletes.has(hashedKey) && !this.memoryMap[hashedKey]) {
               this.memoryMap[hashedKey] = {
                 originalKey: key,
                 value: value
@@ -133,33 +140,39 @@ export class IndexDBCacheMap<
     }, 10);
   }
 
-  private async processPendingOperations(): Promise<void> {
-    if (this.pendingOperations.length === 0) return;
+  private syncTail: Promise<void> = Promise.resolve();
+
+  private processPendingOperations(): Promise<void> {
+    if (this.pendingOperations.length === 0) return this.syncTail;
 
     const operations = [...this.pendingOperations];
     this.pendingOperations = [];
 
-    for (const op of operations) {
-      try {
-        switch (op.type) {
-          case 'set':
-            if (op.key && op.value) {
-              await this.asyncCache.set(op.key, op.value, op.metadata);
-            }
-            break;
-          case 'delete':
-            if (op.key) {
-              await this.asyncCache.delete(op.key);
-            }
-            break;
-          case 'clear':
-            await this.asyncCache.clear();
-            break;
+    // Preserve write order when a delete follows an unfinished set.
+    this.syncTail = this.syncTail.then(async () => {
+      for (const op of operations) {
+        try {
+          switch (op.type) {
+            case 'set':
+              if (op.key && op.value) {
+                await this.asyncCache.set(op.key, op.value, op.metadata);
+              }
+              break;
+            case 'delete':
+              if (op.key) {
+                await this.asyncCache.delete(op.key);
+              }
+              break;
+            case 'clear':
+              await this.asyncCache.clear();
+              break;
+          }
+        } catch (error) {
+          console.warn('Failed to sync operation to IndexedDB:', error);
         }
-      } catch (error) {
-        console.warn('Failed to sync operation to IndexedDB:', error);
       }
-    }
+    });
+    return this.syncTail;
   }
 
   // Synchronous memory operations
@@ -216,7 +229,8 @@ export class IndexDBCacheMap<
   public async delete(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): Promise<void> {
     const hashedKey = this.normalizedHashFunction(key);
 
-    // Remove from memory immediately
+    // Remove from memory immediately, including pending startup reads.
+    this.startupDeletes?.add(hashedKey);
     delete this.memoryMap[hashedKey];
     this.metadataMap.delete(hashedKey);
 
@@ -228,7 +242,7 @@ export class IndexDBCacheMap<
     });
 
     // Trigger immediate sync for critical operations
-    this.processPendingOperations();
+    await this.processPendingOperations();
   }
 
   public async keys(): Promise<(ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]> {
@@ -241,6 +255,8 @@ export class IndexDBCacheMap<
 
   public async clear(): Promise<void> {
     // Clear memory immediately
+    this.startupDeletes = null;
+    this.pendingQueries.clear();
     this.memoryMap = {};
     this.queryResultCache = {};
     this.metadataMap.clear();
@@ -251,8 +267,8 @@ export class IndexDBCacheMap<
       sequenceId: ++this.sequenceCounter
     });
 
-    // Trigger immediate sync for critical operations
-    this.processPendingOperations();
+    // A resolved clear includes the persistent store.
+    await this.processPendingOperations();
   }
 
   public async allIn(locations: LocKeyArray<L1, L2, L3, L4, L5> | []): Promise<V[]> {
@@ -293,13 +309,15 @@ export class IndexDBCacheMap<
   // Query result caching methods
 
   public async setQueryResult(queryHash: string, itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[], metadata?: any): Promise<void> {
-    this.queryResultCache[queryHash] = {
-      itemKeys,
-      metadata
-    };
-
-    // Also persist to IndexedDB
-    await this.asyncCache.setQueryResult(queryHash, itemKeys, metadata);
+    this.pendingQueries.delete(queryHash);
+    const entry = { itemKeys, metadata };
+    this.queryResultCache[queryHash] = entry;
+    // Persist rows before publishing their index. A reload immediately after
+    // all() resolves must find every row. Respect a concurrent delete or reset.
+    await this.processPendingOperations();
+    if (this.queryResultCache[queryHash] === entry) {
+      await this.asyncCache.setQueryResult(queryHash, itemKeys, metadata);
+    }
   }
 
   public async getQueryResult(queryHash: string): Promise<(ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[] | null> {
@@ -308,29 +326,24 @@ export class IndexDBCacheMap<
   }
 
   public async getQueryResultWithMetadata(queryHash: string): Promise<{ itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]; metadata?: any } | null> {
-    let entry = this.queryResultCache[queryHash];
+    const entry = this.queryResultCache[queryHash];
+    if (entry) return { itemKeys: entry.itemKeys, metadata: entry.metadata };
 
-    // If not in memory, try to load from IndexedDB
-    if (!entry) {
-      const persistedResult = await this.asyncCache.getQueryResultWithMetadata(queryHash);
-      if (persistedResult) {
-        // Cache it in memory
-        this.queryResultCache[queryHash] = {
-          itemKeys: persistedResult.itemKeys,
-          metadata: persistedResult.metadata
-        };
-        entry = this.queryResultCache[queryHash];
-      }
+    // A mutation of a different query must not cancel this lookup.
+    const existing = this.pendingQueries.get(queryHash);
+    if (existing) return existing;
+    const pending = this.asyncCache.getQueryResultWithMetadata(queryHash).then(async result => {
+      if (result?.itemKeys.length) await this.initialized;
+      if (this.pendingQueries.get(queryHash) !== pending) return this.queryResultCache[queryHash] ?? null;
+      if (result) this.queryResultCache[queryHash] = { itemKeys: result.itemKeys, metadata: result.metadata };
+      return result;
+    });
+    this.pendingQueries.set(queryHash, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.pendingQueries.get(queryHash) === pending) this.pendingQueries.delete(queryHash);
     }
-
-    if (!entry) {
-      return null;
-    }
-
-    return {
-      itemKeys: entry.itemKeys,
-      metadata: entry.metadata
-    };
   }
 
   public async hasQueryResult(queryHash: string): Promise<boolean> {
@@ -338,11 +351,22 @@ export class IndexDBCacheMap<
   }
 
   public async deleteQueryResult(queryHash: string): Promise<void> {
+    this.pendingQueries.delete(queryHash);
     delete this.queryResultCache[queryHash];
+    await this.asyncCache.deleteQueryResult(queryHash);
+  }
+
+  public async getQueryHashes(): Promise<string[]> {
+    await this.initialized;
+    await this.processPendingOperations();
+    const persisted = await this.asyncCache.getQueryHashes();
+    return [...new Set([...persisted, ...Object.keys(this.queryResultCache)])];
   }
 
   public async clearQueryResults(): Promise<void> {
+    this.pendingQueries.clear();
     this.queryResultCache = {};
+    await this.asyncCache.clearQueryResults();
   }
 
   // Invalidation methods
@@ -361,42 +385,13 @@ export class IndexDBCacheMap<
     }
 
     // For bulk invalidation, remove entire queries (don't filter)
-    this.invalidateQueriesReferencingKeys(keys);
-  }
-
-  /**
-   * Intelligently invalidate only queries that reference the affected keys
-   * This prevents clearing all query results when only specific items change
-   */
-  private invalidateQueriesReferencingKeys(keys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]): void {
-    if (keys.length === 0) {
-      return;
-    }
-
-    // Convert keys to their hashed form for comparison
-    const hashedKeysToInvalidate = new Set(keys.map(key => this.normalizedHashFunction(key)));
-
-    // Clear query results that reference any of the invalidated keys
-    const queriesToRemove: string[] = [];
-    for (const queryHash in this.queryResultCache) {
-      const entry = this.queryResultCache[queryHash];
-      if (entry && entry.itemKeys.some(key => keys.some(affectedKey =>
-        this.normalizedHashFunction(affectedKey) === this.normalizedHashFunction(key)
-      ))) {
-        queriesToRemove.push(queryHash);
+    const removed = new Set(keys.map(key => this.normalizedHashFunction(key)));
+    for (const hash of await this.getQueryHashes()) {
+      const query = await this.getQueryResultWithMetadata(hash);
+      if (query?.itemKeys.some(key => removed.has(this.normalizedHashFunction(key)))) {
+        await this.deleteQueryResult(hash);
       }
     }
-
-    // Remove the affected queries
-    queriesToRemove.forEach(queryHash => {
-      delete this.queryResultCache[queryHash];
-    });
-
-    logger.debug('Selectively invalidated queries referencing affected keys', {
-      affectedKeys: keys.length,
-      queriesRemoved: queriesToRemove.length,
-      totalQueries: Object.keys(this.queryResultCache).length
-    });
   }
 
   public async invalidateLocation(locations: LocKeyArray<L1, L2, L3, L4, L5> | []): Promise<void> {

@@ -1,3 +1,4 @@
+import { invalidateReads } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -134,76 +135,81 @@ export const set = async <
     throw new Error('Key does not match item key');
   }
 
-  // Get previous item if it exists
-  const checkStartTime = Date.now();
-  const previousItem = await cacheMap.get(key);
-  const checkDuration = Date.now() - checkStartTime;
+  const {
+    previousItem, checkDuration, setDuration, metadataDuration, ttlDuration, evictionDuration, evictedKeys
+  } = await invalidateReads(cacheMap, async () => {
+    // Get previous item if it exists
+    const checkStartTime = Date.now();
+    const previousItem = await cacheMap.get(key);
+    const checkDuration = Date.now() - checkStartTime;
   
-  logger.debug('CACHE_OP: Previous item check', {
-    key: keyStr,
-    hadPreviousItem: !!previousItem,
-    checkDuration
+    logger.debug('CACHE_OP: Previous item check', {
+      key: keyStr,
+      hadPreviousItem: !!previousItem,
+      checkDuration
+    });
+
+    const setStartTime = Date.now();
+    await cacheMap.set(key, v as V);
+    const setDuration = Date.now() - setStartTime;
+
+    // Create base metadata if it doesn't exist (needed for TTL and eviction)
+    const metadataStartTime = Date.now();
+    const metadata = await cacheMap.getMetadata(keyStr);
+    if (!metadata) {
+      const now = Date.now();
+      const estimatedSize = estimateValueSize(v);
+      const baseMetadata = {
+        key: keyStr,
+        addedAt: now,
+        lastAccessedAt: now,
+        accessCount: 1,
+        estimatedSize
+      };
+      await cacheMap.setMetadata(keyStr, baseMetadata);
+      logger.debug('CACHE_OP: Created base metadata', {
+        key: keyStr,
+        estimatedSize
+      });
+    } else {
+      logger.debug('CACHE_OP: Metadata already exists', {
+        key: keyStr,
+        addedAt: new Date(metadata.addedAt).toISOString(),
+        accessCount: metadata.accessCount
+      });
+    }
+    const metadataDuration = Date.now() - metadataStartTime;
+
+    // Set TTL metadata for the newly cached item
+    const ttlStartTime = Date.now();
+    await ttlManager.onItemAdded(keyStr, cacheMap);
+    const ttlDuration = Date.now() - ttlStartTime;
+
+    // Handle eviction for the newly cached item
+    const evictionStartTime = Date.now();
+    const evictedKeys = await evictionManager.onItemAdded(keyStr, v, cacheMap);
+    const evictionDuration = Date.now() - evictionStartTime;
+  
+    // Remove evicted items from cache
+    if (evictedKeys.length > 0) {
+      logger.debug('CACHE_OP: Eviction triggered by set', {
+        key: keyStr,
+        evictedCount: evictedKeys.length,
+        evictedKeys
+      });
+    }
+  
+    for (const evictedKey of evictedKeys) {
+      const parsedKey = JSON.parse(evictedKey);
+      await cacheMap.delete(parsedKey);
+      logger.debug('CACHE_OP: Removed evicted item', { evictedKey });
+    }
+
+    // Clear query results — a set can change membership of cached queries
+    // (new items, field changes) the same way create/update do.
+    await cacheMap.clearQueryResults();
+    return { previousItem, checkDuration, setDuration, metadataDuration, ttlDuration, evictionDuration, evictedKeys };
   });
-
-  const setStartTime = Date.now();
-  await cacheMap.set(key, v as V);
-  const setDuration = Date.now() - setStartTime;
-
-  // Create base metadata if it doesn't exist (needed for TTL and eviction)
-  const metadataStartTime = Date.now();
-  const metadata = await cacheMap.getMetadata(keyStr);
-  if (!metadata) {
-    const now = Date.now();
-    const estimatedSize = estimateValueSize(v);
-    const baseMetadata = {
-      key: keyStr,
-      addedAt: now,
-      lastAccessedAt: now,
-      accessCount: 1,
-      estimatedSize
-    };
-    await cacheMap.setMetadata(keyStr, baseMetadata);
-    logger.debug('CACHE_OP: Created base metadata', {
-      key: keyStr,
-      estimatedSize
-    });
-  } else {
-    logger.debug('CACHE_OP: Metadata already exists', {
-      key: keyStr,
-      addedAt: new Date(metadata.addedAt).toISOString(),
-      accessCount: metadata.accessCount
-    });
-  }
-  const metadataDuration = Date.now() - metadataStartTime;
-
-  // Set TTL metadata for the newly cached item
-  const ttlStartTime = Date.now();
-  await ttlManager.onItemAdded(keyStr, cacheMap);
-  const ttlDuration = Date.now() - ttlStartTime;
-
-  // Handle eviction for the newly cached item
-  const evictionStartTime = Date.now();
-  const evictedKeys = await evictionManager.onItemAdded(keyStr, v, cacheMap);
-  const evictionDuration = Date.now() - evictionStartTime;
-  
-  // Remove evicted items from cache
-  if (evictedKeys.length > 0) {
-    logger.debug('CACHE_OP: Eviction triggered by set', {
-      key: keyStr,
-      evictedCount: evictedKeys.length,
-      evictedKeys
-    });
-  }
-  
-  for (const evictedKey of evictedKeys) {
-    const parsedKey = JSON.parse(evictedKey);
-    await cacheMap.delete(parsedKey);
-    logger.debug('CACHE_OP: Removed evicted item', { evictedKey });
-  }
-
-  // Clear query results — a set can change membership of cached queries
-  // (new items, field changes) the same way create/update do.
-  await cacheMap.clearQueryResults();
 
   // Emit event
   const event = CacheEventFactory.itemSet(key, v as V, previousItem);

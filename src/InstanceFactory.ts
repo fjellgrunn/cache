@@ -64,7 +64,7 @@ export const createInstanceFactory = <
     });
 
     // Create the appropriate cache map based on options
-    const cacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, instanceOptions);
+    const cacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, instanceOptions, coordinate.scopes);
     const pkType = coordinate.kta[0] as S;
 
     // Create proper managers instead of mocks

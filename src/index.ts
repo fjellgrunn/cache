@@ -2,6 +2,7 @@
 export { createCache, isCache } from './Cache.js';
 export type { Cache, CacheInfo } from './Cache.js';
 export { CacheMap } from './CacheMap.js';
+export type { CachedQueryDetails } from './CacheMap.js';
 
 // Cache statistics
 export { CacheStatsManager } from './CacheStats.js';
@@ -96,3 +97,4 @@ export { TwoLayerCacheMap } from './cache/layers/TwoLayerCacheMap.js';
 export type { TwoLayerCacheOptions } from './cache/types/TwoLayerTypes.js';
 
 export * from './Registry.js';
+export * from './ownerInvalidation.js';

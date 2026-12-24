@@ -1,6 +1,8 @@
+import { isCreateOutcomeUnknown } from '@fjell/client-api';
+import { invalidateReads } from './requestScope.js';
 import {
-  Item,
-  LocKeyArray
+  CreateOptions,
+  Item
 } from "@fjell/types";
 import {
   createCreateWrapper,
@@ -21,22 +23,35 @@ export const create = async <
   L5 extends string = never
 >(
   v: Partial<Item<S, L1, L2, L3, L4, L5>>,
-  locations: LocKeyArray<L1, L2, L3, L4, L5> | [] = [],
+  options: CreateOptions<S, L1, L2, L3, L4, L5> | undefined,
   context: CacheContext<V, S, L1, L2, L3, L4, L5>
 ): Promise<[CacheContext<V, S, L1, L2, L3, L4, L5>, V]> => {
   const { coordinate } = context;
-  logger.default('create', { v, locations });
+  const locations = options?.locations ?? options?.key?.loc ?? [];
+  logger.default('create', { locationCount: locations.length });
 
   const wrappedCreate = createCreateWrapper(
     coordinate,
-    async (item, createOptions) => {
-      const locs = createOptions?.locations ?? [];
-      return await executeCreateLogic(item, locs, context);
-    }
+    async (item, createOptions) => executeCreateLogic(item, createOptions, context)
   );
 
-  const result = await wrappedCreate(v, locations.length > 0 ? { locations: locations as LocKeyArray<L1, L2, L3, L4, L5> } : undefined);
-  return [context, result];
+  try {
+    const constraints = options?.key || locations.length ? options : void 0;
+    return [context, await wrappedCreate(v, constraints)];
+  } catch (error) {
+    // The Core operation wrapper retains the original client error as its cause.
+    const cause = error instanceof Error ? error.cause : void 0;
+    const original = isCreateOutcomeUnknown(error) ? error : cause;
+    if (!isCreateOutcomeUnknown(original)) throw error;
+    // The server may already have committed. Do not let an old empty page
+    // hide that record, or let an adapter error hide the reconciliation ID.
+    try {
+      await invalidateReads(context.cacheMap, () => context.cacheMap.clearQueryResults());
+    } catch {
+      logger.warning('Could not clear query results after an uncertain create');
+    }
+    throw original;
+  }
 };
 
 async function executeCreateLogic<
@@ -49,10 +64,11 @@ async function executeCreateLogic<
   L5 extends string = never
 >(
   v: Partial<Item<S, L1, L2, L3, L4, L5>>,
-  locations: LocKeyArray<L1, L2, L3, L4, L5> | [],
+  options: CreateOptions<S, L1, L2, L3, L4, L5> | undefined,
   context: CacheContext<V, S, L1, L2, L3, L4, L5>
 ): Promise<V> {
   const startTime = Date.now();
+  const locations = options?.locations ?? options?.key?.loc ?? [];
   const { api, cacheMap, pkType, eventEmitter, ttlManager, evictionManager } = context;
 
   try {
@@ -60,29 +76,29 @@ async function executeCreateLogic<
       operation: 'create',
       itemType: pkType,
       hasLocations: locations.length > 0,
-      locationCount: locations.length,
-      itemData: JSON.stringify(v)
+      locationCount: locations.length
     });
 
-    const created = await api.create(v, locations.length > 0 ? { locations: locations as LocKeyArray<L1, L2, L3, L4, L5> } : undefined);
+    const created = await api.create(v, options);
     const apiDuration = Date.now() - startTime;
     
-    cacheMap.set(created.key, created);
+    const { keyStr, evictedKeys } = await invalidateReads(cacheMap, async () => {
+      await cacheMap.clearQueryResults();
+      await cacheMap.set(created.key, created);
 
-    // Set TTL metadata for the newly cached item
-    const keyStr = JSON.stringify(created.key);
-    ttlManager.onItemAdded(keyStr, cacheMap);
+      // Set TTL metadata for the newly cached item
+      const keyStr = JSON.stringify(created.key);
+      await ttlManager.onItemAdded(keyStr, cacheMap);
 
-    // Handle eviction for the newly cached item
-    const evictedKeys = await evictionManager.onItemAdded(keyStr, created, cacheMap);
-    // Remove evicted items from cache
-    for (const evictedKey of evictedKeys) {
-      const parsedKey = JSON.parse(evictedKey);
-      await cacheMap.delete(parsedKey);
-    }
-
-    // Clear query results since this new item might match existing queries
-    await cacheMap.clearQueryResults();
+      // Handle eviction for the newly cached item
+      const evictedKeys = await evictionManager.onItemAdded(keyStr, created, cacheMap);
+      // Remove evicted items from cache
+      for (const evictedKey of evictedKeys) {
+        const parsedKey = JSON.parse(evictedKey);
+        await cacheMap.delete(parsedKey);
+      }
+      return { keyStr, evictedKeys };
+    });
 
     // Emit events
     const itemEvent = CacheEventFactory.itemCreated(created.key, created as V, 'api');
@@ -111,15 +127,12 @@ async function executeCreateLogic<
     logger.error('CACHE_OP: create() operation failed', {
       operation: 'create',
       itemType: pkType,
-      itemData: JSON.stringify(v),
-      locations: JSON.stringify(locations),
+      locationCount: locations.length,
       duration,
-      errorType: e.constructor?.name || typeof e,
-      errorMessage: e.message,
-      errorCode: e.code || e.errorInfo?.code,
+      errorType: e?.constructor?.name || typeof e,
+      errorCode: e?.code || e?.errorInfo?.code,
       cacheType: cacheMap.implementationType,
-      suggestion: 'Check validation errors, duplicate constraints, required fields, and API connectivity',
-      stack: e.stack
+      suggestion: 'Check validation errors, duplicate constraints, required fields, and API connectivity'
     });
     throw e;
   }

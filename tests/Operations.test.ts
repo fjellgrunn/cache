@@ -279,7 +279,7 @@ describe('Cache Operations', () => {
       // Test create path (item doesn't exist)
       mockApi.get = vi.fn().mockResolvedValue(null);
       await ops.upsert(key, { name: 'New' });
-      expect(mockApi.create).toHaveBeenCalledWith({ name: 'New' }, undefined);
+      expect(mockApi.create).toHaveBeenCalledExactlyOnceWith({ name: 'New' }, { key });
     });
   });
 
@@ -805,7 +805,7 @@ describe('Cache Operations', () => {
         const result = await twoLayerOps.upsert(key, itemData);
         
         expect(result).toEqual(testItem);
-        expect(mockApi.create).toHaveBeenCalledWith(itemData, { locations: [] });
+        expect(mockApi.create).toHaveBeenCalledExactlyOnceWith(itemData, { key });
       });
 
       it('should handle action() method', async () => {
