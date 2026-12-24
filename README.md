@@ -60,45 +60,47 @@ yarn add @fjell/cache
 
 ## Quick Start
 
+The cache wraps a typed client. Register each coordinate that should participate in invalidation. For example, a player belongs to a team, and the same player number can appear on different teams.
+
 ```typescript
-import { createCache, MemoryCacheMap } from '@fjell/cache';
-import { createCoordinate, createRegistry } from '@fjell/registry';
-import { ClientApi } from '@fjell/client-api';
+import { createCache, createRegistry, invalidateOwner } from '@fjell/cache';
+import type { ClientApi } from '@fjell/client-api';
+import { createCoordinate } from '@fjell/core';
+import type { Item } from '@fjell/types';
 
-// Create a registry for cache management
-const registry = createRegistry();
+type Player = Item<'player', 'team'> & { name: string };
 
-// Create a cache instance with API integration
-const userApi = createUserApi(); // Your API implementation
-const userCache = await createCache(userApi, createCoordinate('user'), registry);
+export async function readRoster(api: ClientApi<Player, 'player', 'team'>) {
+  const registry = createRegistry();
+  const scopes = ['member'];
+  const accessScope = 'roster-view-7';
+  const coordinate = createCoordinate<'player', 'team'>(['player', 'team'], scopes);
+  const players = createCache<Player, 'player', 'team'>(api, coordinate, registry, { accessScope });
+  registry.register(['player', 'team'], players, { scopes });
+  try {
+    const page = await players.operations.all({}, [{ kt: 'team', lk: 0 }], { limit: 10, offset: 0 });
+    const { total, hasMore } = page.metadata;
 
-// Perform cache operations
-const [cacheMap, allUsers] = await userCache.operations.all();
-const [, cachedUser] = await userCache.operations.get(userKey);
-const [, retrievedUser] = await userCache.operations.retrieve(userKey); // Cache hit!
+    // After a change to player 9 on team 0, await eviction before re-reading.
+    await invalidateOwner(registry, {
+      kt: 'player', pk: 9, loc: [{ kt: 'team', lk: 0 }]
+    }, { scopes, accessScope });
 
-await userCache.operations.set(userKey, updatedUser);
-
-// Or use cache implementations directly
-const memoryCache = new MemoryCacheMap<User>(['user']);
-memoryCache.set(userKey, user);
-const cachedUser = memoryCache.get(userKey);
-
-// Get cache information for debugging or monitoring
-const cacheInfo = userCache.getCacheInfo();
-console.log(`Using ${cacheInfo.implementationType} cache`);
-console.log(`TTL support: ${cacheInfo.supportsTTL}`);
-console.log(`Eviction support: ${cacheInfo.supportsEviction}`);
-
-// Automatic cache invalidation for actions
-const [updatedUser, affectedItems] = await userCache.operations.action(
-  userKey, 
-  'updateProfile', 
-  { name: 'John Doe' }
-);
-// The system automatically invalidates related caches based on affectedItems
-// No manual cache management required!
+    return { names: page.items.map(player => player.name), total, hasMore };
+  } finally {
+    players.destroy();
+  }
+}
 ```
+
+### Paging, identity and invalidation
+
+- `all` and `find` keep the ordered keys and the server's pagination metadata together. A missing row or missing metadata causes a refetch. Use `metadata.hasMore` to decide whether to request another page. An empty page or a short page alone cannot determine completeness.
+- Pending reads and page lookups distinguish operation, filters, sort, effective limit and offset, full parent path and scope. Number `0` is a valid ID. As in other cache operations, normalized numeric and string representations of the same ID share a key.
+- Choose a stable, **non-secret** `accessScope` per permission partition. Recreate the cache with a fresh partition when access changes. Use separate registries for independent sessions. Built-in persistent stores partition their rows and queries. Custom adapters must isolate their own storage. Authorization remains the server's responsibility.
+- Pass the complete owner key with the nearest parent first. `invalidateOwner` matches the exact registry scopes and access scope, defaulting to unscoped. It removes the owner row, its embedded aggregates, descendant rows and affected lists, including empty lists. A membership change can invalidate sibling pages in that collection. Pass the team key itself to clear its whole roster.
+- Invalidation coordinates reads in the registered maps. Superseded calls can still return to their original callers, but cannot repopulate the invalidated cache. It does not broadcast to other tabs, other registries or unregistered caches. Propagate changes to those clients separately.
+- Custom `CacheMap` implementations should retain `CachedQueryDetails` in `setQueryResult` and implement `getQueryResultWithMetadata`. Without metadata the cache fetches a fresh page. Owner invalidation also needs `getQueryHashes` to enumerate affected queries and rejects when the index is unavailable.
 
 ## Configuration Options
 
@@ -187,24 +189,21 @@ const options: Partial<Options<User, 'user'>> = {
 };
 ```
 
-#### IndexedDB (Large-scale, Asynchronous)
-Recommended IndexedDB implementation with full async support:
+#### Direct asynchronous IndexedDB access
+
+Use `AsyncIndexDBCacheMap` directly when every operation should go through IndexedDB.
 
 ```typescript
-const options: Partial<Options<User, 'user'>> = {
-  cacheType: 'indexedDB',
-  indexedDBConfig: {
-    dbName: 'MyAppCache',
-    version: 1,
-    storeName: 'userData'
-  }
-};
+import { AsyncIndexDBCacheMap } from '@fjell/cache';
+import type { Item } from '@fjell/types';
 
-// Access async operations via the asyncCache property
-const cache = createCache(api, coordinate, options);
-const asyncValue = await cache.cacheMap.asyncCache.get(key);
-await cache.cacheMap.asyncCache.set(key, value);
+const store = new AsyncIndexDBCacheMap<Item<'team'>, 'team'>(['team'], 'roster', 'teams');
+const team = await store.get({ kt: 'team', pk: 0 });
 ```
+
+A lookup returns `null` for a missing row or an unavailable database. Opening can be retried on the next call. Invalid item keys, failed transactions, failed metadata writes and failed key enumeration reject so callers can distinguish storage failures from an empty result. A cached page with an unreadable or mismatched row is fetched again.
+
+Run `npm run test:storage` to exercise the browser storage adapters with their isolated fixtures. The default `npm test` runs these checks after the main suite.
 
 #### Custom Cache Implementation
 Bring your own cache implementation:

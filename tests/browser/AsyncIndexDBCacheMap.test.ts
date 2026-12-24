@@ -964,7 +964,9 @@ describe('AsyncIndexDBCacheMap', () => {
           1
         );
 
-        await expect(errorCacheMap.get(priKey1)).rejects.toThrow('IndexedDB is not available in this environment');
+        // The connection fails, while the public cache lookup falls back to a miss.
+        await expect(errorCacheMap['getDB']()).rejects.toThrow('IndexedDB is not available in this environment');
+        await expect(errorCacheMap.get(priKey1)).resolves.toBeNull();
 
         // Restore IndexedDB
         (globalThis as any).indexedDB = originalIndexedDB;
@@ -995,10 +997,13 @@ describe('AsyncIndexDBCacheMap', () => {
           return request;
         });
 
-        await expect(errorCacheMap.get(priKey1)).rejects.toThrow('Open failed');
-
-        // Restore original
+        // The connection fails, while the public cache lookup falls back to a miss.
+        await expect(errorCacheMap['getDB']()).rejects.toThrow('Open failed');
+        await expect(errorCacheMap.get(priKey1)).resolves.toBeNull();
+        expect(window.indexedDB.open).toHaveBeenCalledTimes(2);
         window.indexedDB.open = originalOpen;
+        await errorCacheMap.set(priKey1, testItems[0]);
+        expect(await errorCacheMap.get(priKey1)).toEqual(testItems[0]);
       });
 
       it('should handle database upgrade errors', async () => {
@@ -1031,7 +1036,9 @@ describe('AsyncIndexDBCacheMap', () => {
           return request;
         });
 
-        await expect(upgradeErrorCacheMap.get(priKey1)).rejects.toThrow('Upgrade failed');
+        // The connection fails, while the public cache lookup falls back to a miss.
+        await expect(upgradeErrorCacheMap['getDB']()).rejects.toThrow('Upgrade failed');
+        await expect(upgradeErrorCacheMap.get(priKey1)).resolves.toBeNull();
 
         // Restore original
         window.indexedDB.open = originalOpen;
@@ -1696,8 +1703,12 @@ describe('AsyncIndexDBCacheMap', () => {
           }
         });
 
-        // Should handle the failure gracefully
-        await expect(cacheMap.get(priKey1)).rejects.toThrow('Partial transaction failure');
+        // The first read succeeds. Only the second open should fail. A failed
+        // metadata update must not be reported as successful or remove the row.
+        expect(await cacheMap.get(priKey1)).toEqual(testItems[0]);
+        await expect(cacheMap.setMetadata(priKey1, testMetadata)).rejects.toThrow('Partial transaction failure');
+        expect(callCount).toBe(2);
+        await expect(cacheMap.get(priKey1)).resolves.toBeNull();
 
         // Restore original
         cacheMap['getDB'] = originalGetDB;
@@ -1946,16 +1957,13 @@ describe('AsyncIndexDBCacheMap', () => {
           return originalGetDB.call(cacheMap);
         });
 
-        // First call should fail
-        await expect(cacheMap.get(priKey1)).rejects.toThrow('Temporary database error');
-
-        // Reset the mock to allow success
-        cacheMap['getDB'] = originalGetDB;
-
-        // Subsequent operations should work
+        // Metadata reads must report failures to the writer. The next call
+        // must recover without resetting the adapter or replacing the mock.
+        await expect(cacheMap.getWithMetadata(priKey1)).rejects.toThrow('Temporary database error');
         await cacheMap.set(priKey1, testItems[0]);
-        const retrieved = await cacheMap.get(priKey1);
-        expect(retrieved).toEqual(testItems[0]);
+        expect(await cacheMap.get(priKey1)).toEqual(testItems[0]);
+        expect(failCount).toBeGreaterThanOrEqual(3);
+        cacheMap['getDB'] = originalGetDB;
       });
 
       it('should handle set operation with database connection failure', async () => {

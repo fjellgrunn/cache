@@ -135,8 +135,10 @@ export class MemoryCacheMap<
 
       // Remove this key from any cached query results
       for (const [queryHash, cacheEntry] of Object.entries(this.queryResultCache)) {
-        cacheEntry.itemKeys = cacheEntry.itemKeys.filter(k => this.normalizedHashFunction(k) !== hashedKey);
-        if (cacheEntry.itemKeys.length === 0) {
+        const remaining = cacheEntry.itemKeys.filter(k => this.normalizedHashFunction(k) !== hashedKey);
+        if (remaining.length === cacheEntry.itemKeys.length) continue;
+        cacheEntry.itemKeys = remaining;
+        if (!remaining.length || cacheEntry.metadata?.pagination) {
           delete this.queryResultCache[queryHash];
         }
       }
@@ -339,6 +341,10 @@ export class MemoryCacheMap<
 
     // Use invalidateItemKeys which will selectively clear only affected queries
     await this.invalidateItemKeys(keysToInvalidate);
+  }
+
+  public async getQueryHashes(): Promise<string[]> {
+    return Object.keys(this.queryResultCache);
   }
 
   public async clearQueryResults(): Promise<void> {

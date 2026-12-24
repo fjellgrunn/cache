@@ -58,6 +58,11 @@ describe('LocalStorageCacheMap', () => {
   let cacheMap: LocalStorageCacheMap<TestItem, 'test'>;
   let containerCacheMap: LocalStorageCacheMap<ContainerItem, 'item', 'container'>;
 
+  const initialMethods = {
+    setItem: mockLocalStorage.setItem, getItem: mockLocalStorage.getItem,
+    key: mockLocalStorage.key, removeItem: mockLocalStorage.removeItem
+  };
+
   beforeEach(() => {
     // Clear mock data
     mockLocalStorage.clear();
@@ -69,6 +74,8 @@ describe('LocalStorageCacheMap', () => {
   });
 
   afterEach(() => {
+    Object.assign(mockLocalStorage, initialMethods);
+    for (const method of Object.values(initialMethods)) method.mockReset();
     mockLocalStorage.clear();
   });
 
@@ -867,6 +874,7 @@ describe('LocalStorageCacheMap', () => {
     });
 
     it('should handle errors in getAllKeysStartingWith', async () => {
+      mockLocalStorage.setItem('test-cache:entry', '{}'); // Ensure iteration reaches key().
       mockLocalStorage.key.mockImplementationOnce(() => {
         throw new Error('Key access error');
       });
@@ -1398,6 +1406,8 @@ describe('LocalStorageCacheMap', () => {
 
       await expect(cacheMap.deleteMetadata(key)).rejects.toThrow('Metadata delete error');
 
+      // An empty store never invokes key().
+      mockLocalStorage.setItem('test-cache:metadata:entry', '{}');
       // Test getAllMetadata with storage error
       mockLocalStorage.key.mockImplementationOnce(() => {
         throw new Error('Metadata getAll error');
@@ -1418,11 +1428,11 @@ describe('LocalStorageCacheMap', () => {
       const key2: PriKey<'test'> = { kt: 'test', pk: 'test2' };
       const item1: TestItem = { key: key1, id: '1', name: 'Item 1', value: 100, events: createMockEvents() };
 
-      await cacheMap.set(key1, item1);
-
       // Mock hash function to return same hash for different keys
       const originalHashFunction = cacheMap['normalizedHashFunction'];
       cacheMap['normalizedHashFunction'] = vi.fn().mockReturnValue('same-hash');
+
+      await cacheMap.set(key1, item1);
 
       // Should return false for key2 even though hash is same
       const includes1 = await cacheMap.includesKey(key1);
@@ -1497,9 +1507,11 @@ describe('LocalStorageCacheMap', () => {
         return originalDelete(key);
       });
 
-      // Should continue with other keys even if one fails
-      await cacheMap.invalidateItemKeys([key1, key2]);
-
+      // Continue with the remaining keys and drop stale pages, then report the failure.
+      await cacheMap.setQueryResult('both', [key1, key2]);
+      await expect(cacheMap.invalidateItemKeys([key1, key2])).rejects.toThrow('Delete error for first key');
+      expect(await cacheMap.getQueryResult('both')).toBeNull();
+      expect(await cacheMap.get(key1)).toEqual(item1);
       expect(cacheMap.delete).toHaveBeenCalledTimes(2);
       expect(await cacheMap.get(key2)).toBeNull(); // Second key should be deleted
 

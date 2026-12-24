@@ -276,7 +276,7 @@ export class TwoLayerOperations<
     } else {
       // Create a simple pass-through version if SWR is disabled
       this.staleWhileRevalidateCache = {
-        get: async (key, fetcher, ttl) => {
+        get: async (key: string, fetcher: () => Promise<V | null>) => {
           const cached = await this.itemCache.get(key);
           return cached || await fetcher();
         }

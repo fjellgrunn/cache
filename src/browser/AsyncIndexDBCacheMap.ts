@@ -89,11 +89,21 @@ export class AsyncIndexDBCacheMap<
           logger.debug('IndexedDB upgrade needed');
           const db = (event.target as IDBOpenDBRequest).result;
 
-          if (!db.objectStoreNames.contains(this.storeName)) {
-            db.createObjectStore(this.storeName);
-            logger.debug('Created object store', { storeName: this.storeName });
+          try {
+            if (!db.objectStoreNames.contains(this.storeName)) {
+              db.createObjectStore(this.storeName);
+              logger.debug('Created object store', { storeName: this.storeName });
+            }
+          } catch (error) {
+            reject(error);
+            request.transaction?.abort();
           }
         };
+      });
+      // A transient open failure must not poison all future cache reads.
+      const opening = this.dbPromise;
+      opening.catch(() => {
+        if (this.dbPromise === opening) this.dbPromise = null;
       });
     }
 
@@ -113,46 +123,28 @@ export class AsyncIndexDBCacheMap<
 
   public async get(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): Promise<V | null> {
     logger.trace('get', { key });
+    if (!key?.kt || (typeof key.pk !== 'string' && !Number.isFinite(key.pk)) || key.pk === '') {
+      throw new TypeError('Expected a complete IndexedDB item key');
+    }
+    let db: IDBDatabase;
     try {
-      const db = await this.getDB();
-      const transaction = db.transaction([this.storeName], 'readonly');
-      const store = transaction.objectStore(this.storeName);
-      let storageKey: string;
-
-      try {
-        storageKey = this.getStorageKey(key);
-      } catch (keyError) {
-        // This is expected during initialization when IndexedDB is empty or being accessed for the first time
-        logger.debug('Storage key generation failed, returning null', { key, error: keyError });
-        return null;
-      }
-
-      return new Promise((resolve, reject) => {
-        try {
-          const request = store.get(storageKey);
-
-          request.onerror = () => {
-            logger.error('Error getting from IndexedDB', { key, storageKey, error: request.error });
-            reject(request.error);
-          };
-
-          request.onsuccess = () => {
-            const stored: StoredItem<V> | undefined = request.result;
-            if (stored && this.normalizedHashFunction(stored.originalKey) === this.normalizedHashFunction(key)) {
-              resolve(stored.value);
-            } else {
-              resolve(null);
-            }
-          };
-        } catch (requestError) {
-          logger.error('Error creating IndexedDB request', { key, storageKey, error: requestError });
-          reject(requestError);
-        }
-      });
+      db = await this.getDB();
     } catch (error) {
-      logger.error('Error in IndexedDB get operation', { key, error });
+      // Preserve the cache miss on unavailable storage, without retaining
+      // the rejected connection. A later read may open the store again.
+      logger.debug('Unable to open IndexedDB for item lookup', { error });
       return null;
     }
+    const storageKey = this.getStorageKey(key);
+    const store = db.transaction([this.storeName], 'readonly').objectStore(this.storeName);
+    return new Promise((resolve, reject) => {
+      const request = store.get(storageKey);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const stored: StoredItem<V> | undefined = request.result;
+        resolve(stored && this.normalizedHashFunction(stored.originalKey) === storageKey ? stored.value : null);
+      };
+    });
   }
 
   /**
@@ -199,8 +191,9 @@ export class AsyncIndexDBCacheMap<
         }
       });
     } catch (error) {
+      // A metadata write must distinguish a missing row from a failed read.
       logger.error('Error in IndexedDB getWithMetadata operation', { key, error });
-      return null;
+      throw error;
     }
   }
 
@@ -294,7 +287,7 @@ export class AsyncIndexDBCacheMap<
       }
     } catch (error) {
       logger.error('Error in IndexedDB setMetadata operation', { key, error });
-      throw new Error(`Failed to update metadata in IndexedDB: ${error}`);
+      throw new Error(`Failed to update metadata in IndexedDB: ${error instanceof Error ? error.message : error}`, { cause: error });
     }
   }
 
@@ -434,19 +427,17 @@ export class AsyncIndexDBCacheMap<
       const transaction = db.transaction([this.storeName], 'readonly');
       const store = transaction.objectStore(this.storeName);
 
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         const request = store.openCursor();
-
-        request.onerror = () => {
-          logger.debug('Error getting keys from IndexedDB, returning empty array', { error: request.error });
-          resolve(keys);  // ← Resolve with empty array instead of rejecting
-        };
+        // A partial list would make selective invalidation appear complete.
+        request.onerror = () => reject(request.error);
 
         request.onsuccess = (event) => {
           const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
           if (cursor) {
             const stored: StoredItem<V> = cursor.value;
-            keys.push(stored.originalKey);
+            // The same store also holds serialized query entries.
+            if (stored?.originalKey) keys.push(stored.originalKey);
             cursor.continue();
           } else {
             resolve(keys);
@@ -454,8 +445,8 @@ export class AsyncIndexDBCacheMap<
         };
       });
     } catch (error) {
-      logger.debug('Error in IndexedDB keys operation, returning empty array', { error });
-      return [];
+      logger.error('Error enumerating IndexedDB keys', { error });
+      throw error;
     }
   }
 
@@ -518,7 +509,7 @@ export class AsyncIndexDBCacheMap<
           const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
           if (cursor) {
             const stored: StoredItem<V> = cursor.value;
-            values.push(stored.value);
+            if (stored?.originalKey) values.push(stored.value);
             cursor.continue();
           } else {
             resolve(values);
@@ -657,7 +648,7 @@ export class AsyncIndexDBCacheMap<
       });
     } catch (error) {
       logger.error('Error in getQueryResult', { queryHash, error });
-      return null;
+      throw error;
     }
   }
 
@@ -806,81 +797,13 @@ export class AsyncIndexDBCacheMap<
    * This prevents clearing all query results when only specific items change
    */
   private async invalidateQueriesReferencingKeys(keys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]): Promise<void> {
-    if (keys.length === 0) {
-      return;
-    }
-
-    // Convert keys to their hashed form for comparison
-    const hashedKeysToInvalidate = new Set(keys.map(key => this.normalizedHashFunction(key)));
-
-    // Get all query results from IndexedDB to check which ones reference affected keys
-    try {
-      const db = await this.getDB();
-      const transaction = db.transaction([this.storeName], 'readonly');
-      const store = transaction.objectStore(this.storeName);
-
-      // Get all query results
-      const queryResults = await new Promise<{ [queryHash: string]: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[] }>((resolve, reject) => {
-        const request = store.getAll();
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const allData = request.result;
-          const queryResults: { [queryHash: string]: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[] } = {};
-
-          for (const item of allData) {
-            if (item.key && typeof item.key === 'string' && item.key.startsWith('query:') && item.value) {
-              try {
-                const queryHash = item.key.substring(6); // Remove 'query:' prefix
-                const itemKeys = JSON.parse(item.value);
-                if (Array.isArray(itemKeys)) {
-                  queryResults[queryHash] = itemKeys;
-                }
-              } catch (error) {
-                logger.debug('Failed to parse query result', { key: item.key, error });
-              }
-            }
-          }
-          resolve(queryResults);
-        };
-      });
-
-      // Find queries that reference any of the invalidated keys
-      const queriesToRemove: string[] = [];
-      for (const [queryHash, itemKeys] of Object.entries(queryResults)) {
-        const queryReferencesInvalidatedKey = itemKeys.some(itemKey => {
-          const hashedItemKey = this.normalizedHashFunction(itemKey);
-          return hashedKeysToInvalidate.has(hashedItemKey);
-        });
-
-        if (queryReferencesInvalidatedKey) {
-          queriesToRemove.push(queryHash);
-        }
+    if (!keys.length) return;
+    const removed = new Set(keys.map(key => this.normalizedHashFunction(key)));
+    for (const hash of await this.getQueryHashes()) {
+      const query = await this.getQueryResult(hash);
+      if (query?.some(key => removed.has(this.normalizedHashFunction(key)))) {
+        await this.deleteQueryResult(hash);
       }
-
-      // Remove the affected queries from IndexedDB
-      if (queriesToRemove.length > 0) {
-        const writeTransaction = db.transaction([this.storeName], 'readwrite');
-        const writeStore = writeTransaction.objectStore(this.storeName);
-
-        for (const queryHash of queriesToRemove) {
-          const deleteRequest = writeStore.delete(`query:${queryHash}`);
-          await new Promise<void>((resolve, reject) => {
-            deleteRequest.onerror = () => reject(deleteRequest.error);
-            deleteRequest.onsuccess = () => resolve();
-          });
-        }
-      }
-
-      logger.debug('Selectively invalidated queries referencing affected keys', {
-        affectedKeys: keys.length,
-        queriesRemoved: queriesToRemove.length,
-        totalQueries: Object.keys(queryResults).length
-      });
-
-    } catch (error) {
-      logger.error('Error during selective query invalidation, falling back to clearing all queries', { error });
-      // Fallback: clear all query results if selective invalidation fails
-      await this.clearQueryResults();
     }
   }
 
@@ -903,6 +826,17 @@ export class AsyncIndexDBCacheMap<
     if (keysToInvalidate.length > 0) {
       await this.invalidateItemKeys(keysToInvalidate);
     }
+  }
+
+  async getQueryHashes(): Promise<string[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const store = db.transaction([this.storeName], 'readonly').objectStore(this.storeName);
+      const request = store.getAllKeys();
+      request.onsuccess = () => resolve(request.result.flatMap(key =>
+        typeof key === 'string' && key.startsWith('query:') ? [key.slice(6)] : []));
+      request.onerror = () => reject(request.error);
+    });
   }
 
   async clearQueryResults(): Promise<void> {

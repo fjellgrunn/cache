@@ -6,7 +6,7 @@ import {
   LocKeyArray,
   PriKey
 } from "@fjell/types";
-import { CacheMap } from "../../CacheMap.js";
+import { CachedQueryDetails, CacheMap } from "../../CacheMap.js";
 import { QueryMetadata, QueryResult, TwoLayerCacheOptions } from "../types/TwoLayerTypes.js";
 import { createNormalizedHashFunction } from "../../normalization.js";
 import LibLogger from "../../logger.js";
@@ -127,7 +127,8 @@ export class TwoLayerCacheMap<
    */
   async setQueryResult(
     queryHash: string,
-    itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]
+    itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[],
+    details?: CachedQueryDetails
   ): Promise<void> {
     logger.debug('QUERY_CACHE: TwoLayerCacheMap.setQueryResult() called', {
       queryHash,
@@ -137,11 +138,14 @@ export class TwoLayerCacheMap<
     
     // Create metadata for this query with proper TTL
     const now = new Date();
-    const isComplete = this.determineQueryCompleteness(queryHash, itemKeys);
+    const isComplete = details?.pagination
+      ? details.pagination.offset === 0 && !details.pagination.hasMore
+      : this.determineQueryCompleteness(queryHash, itemKeys);
     const ttlSeconds = isComplete ? this.options.queryTTL : this.options.facetTTL;
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
 
     const metadata: QueryMetadata = {
+      ...details,
       queryType: this.extractQueryType(queryHash),
       isComplete,
       createdAt: now,
@@ -157,7 +161,7 @@ export class TwoLayerCacheMap<
     if ('setQueryResult' in this.underlyingCache) {
       // Check if underlying cache supports metadata (3 parameters)
       const setQueryResultFn = (this.underlyingCache as any).setQueryResult;
-      if (setQueryResultFn.length >= 3) {
+      if (details || setQueryResultFn.length >= 3) {
         // Underlying cache supports metadata - pass it along
         await (this.underlyingCache as any).setQueryResult(queryHash, itemKeys, metadata);
         logger.debug('QUERY_CACHE: Stored query result with metadata in underlying cache', { queryHash });
@@ -181,6 +185,18 @@ export class TwoLayerCacheMap<
     });
   }
 
+  /** Read keys and pagination from the same entry, even after a persistent reload. */
+  async getQueryResultWithMetadata(queryHash: string) {
+    const entry = await this.underlyingCache.getQueryResultWithMetadata?.(queryHash);
+    if (!entry) return null;
+    const expiresAt = entry.metadata?.expiresAt;
+    if (!expiresAt || !(new Date(expiresAt).getTime() > Date.now())) {
+      await this.deleteQueryResult(queryHash);
+      return null;
+    }
+    return entry;
+  }
+
   /**
    * Get a query result with expiration checking
    */
@@ -202,7 +218,7 @@ export class TwoLayerCacheMap<
         this.queryMetadataMap.set(queryHash, restoredMetadata);
         logger.debug('QUERY_CACHE: Loaded metadata from underlying cache', {
           queryHash,
-          expiresAt: restoredMetadata.expiresAt.toISOString(),
+          expiresAt: restoredMetadata.expiresAt,
           isComplete: restoredMetadata.isComplete,
           queryType: restoredMetadata.queryType
         });
@@ -619,6 +635,12 @@ export class TwoLayerCacheMap<
       queriesCleared: queryCountBefore,
       duration
     });
+  }
+
+  async getQueryHashes(): Promise<string[]> {
+    const hashes = await this.underlyingCache.getQueryHashes?.();
+    if (!hashes) throw new Error('Owner invalidation requires a query index');
+    return [...new Set([...hashes, ...this.queryMetadataMap.keys()])];
   }
 
   async clearQueryResults(): Promise<void> {

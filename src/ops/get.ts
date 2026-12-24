@@ -12,6 +12,7 @@ import { CacheEventFactory } from "../events/CacheEventFactory.js";
 import { createNormalizedHashFunction } from "../normalization.js";
 import { estimateValueSize } from "../utils/CacheSize.js";
 import LibLogger from "../logger.js";
+import { readScope } from "./requestScope.js";
 import { unrefTimer } from "../utils/unrefTimer.js";
 
 const logger = LibLogger.get('get');
@@ -93,6 +94,8 @@ async function executeGetLogic<
 ): Promise<V | null> {
   const startTime = Date.now();
   const { api, cacheMap, pkType, ttlManager, statsManager } = context;
+  const scope = readScope(cacheMap);
+  if (scope.barrier) await scope.barrier;
   const keyStr = JSON.stringify(key);
 
   logger.debug('CACHE_OP: get() started', {
@@ -199,7 +202,7 @@ async function executeGetLogic<
           cacheCheckDuration,
           ttlCheckDuration
         });
-        cacheMap.delete(key);
+        await scope.commit(() => cacheMap.delete(key));
         statsManager.incrementMisses();
       }
     } else {
@@ -240,7 +243,7 @@ async function executeGetLogic<
 
   // If TTL is 0 or cache miss/expired, fetch from API
   let ret: V | null;
-  const requestKeyStr = keyToString(key);
+  const requestKeyStr = scope.key(keyToString(key));
 
   try {
     // Check if there's already an in-flight request for this key
@@ -261,7 +264,9 @@ async function executeGetLogic<
         // A discarded finally() would create a second rejected promise when
         // the request fails. Handle both outcomes here and let callers await
         // the original request below.
-        const cleanup = () => inFlightRequests.delete(requestKeyStr);
+        const cleanup = () => {
+          if (inFlightRequests.get(requestKeyStr)?.promise === apiRequest) inFlightRequests.delete(requestKeyStr);
+        };
         apiRequest.then(cleanup, cleanup);
       }
     } else {
@@ -276,78 +281,81 @@ async function executeGetLogic<
     const apiDuration = Date.now() - apiStartTime;
     
     if (ret) {
-      logger.debug('CACHE_OP: API request successful, caching result', {
-        key: keyStr,
-        apiDuration,
-        itemKeyMatches: JSON.stringify(ret.key) === keyStr
-      });
-      
-      const cacheSetStart = Date.now();
-      await cacheMap.set(ret.key, ret);
-      const cacheSetDuration = Date.now() - cacheSetStart;
-
-      const itemKeyStr = JSON.stringify(ret.key);
-
-      // Create base metadata if it doesn't exist (needed for TTL and eviction)
-      const metadataStart = Date.now();
-      const metadata = await cacheMap.getMetadata(itemKeyStr);
-      if (!metadata) {
-        const now = Date.now();
-        const estimatedSize = estimateValueSize(ret);
-        const baseMetadata = {
-          key: itemKeyStr,
-          addedAt: now,
-          lastAccessedAt: now,
-          accessCount: 1,
-          estimatedSize
-        };
-        await cacheMap.setMetadata(itemKeyStr, baseMetadata);
-        logger.debug('CACHE_OP: Created base metadata for cached item', {
-          key: itemKeyStr,
-          estimatedSize
+      const item = ret;
+      await scope.commit(async () => {
+        logger.debug('CACHE_OP: API request successful, caching result', {
+          key: keyStr,
+          apiDuration,
+          itemKeyMatches: JSON.stringify(item.key) === keyStr
         });
-      }
-      const metadataDuration = Date.now() - metadataStart;
 
-      // Handle eviction for the newly cached item
-      const evictionStart = Date.now();
-      const evictedKeys = await context.evictionManager.onItemAdded(itemKeyStr, ret, cacheMap);
-      const evictionDuration = Date.now() - evictionStart;
+        const cacheSetStart = Date.now();
+        await cacheMap.set(item.key, item);
+        const cacheSetDuration = Date.now() - cacheSetStart;
 
-      if (evictedKeys.length > 0) {
-        logger.debug('CACHE_OP: Eviction triggered by new item', {
-          key: itemKeyStr,
-          evictedCount: evictedKeys.length,
-          evictedKeys: evictedKeys
+        const itemKeyStr = JSON.stringify(item.key);
+
+        // Create base metadata if it doesn't exist (needed for TTL and eviction)
+        const metadataStart = Date.now();
+        const metadata = await cacheMap.getMetadata(itemKeyStr);
+        if (!metadata) {
+          const now = Date.now();
+          const estimatedSize = estimateValueSize(item);
+          const baseMetadata = {
+            key: itemKeyStr,
+            addedAt: now,
+            lastAccessedAt: now,
+            accessCount: 1,
+            estimatedSize
+          };
+          await cacheMap.setMetadata(itemKeyStr, baseMetadata);
+          logger.debug('CACHE_OP: Created base metadata for cached item', {
+            key: itemKeyStr,
+            estimatedSize
+          });
+        }
+        const metadataDuration = Date.now() - metadataStart;
+
+        // Handle eviction for the newly cached item
+        const evictionStart = Date.now();
+        const evictedKeys = await context.evictionManager.onItemAdded(itemKeyStr, item, cacheMap);
+        const evictionDuration = Date.now() - evictionStart;
+
+        if (evictedKeys.length > 0) {
+          logger.debug('CACHE_OP: Eviction triggered by new item', {
+            key: itemKeyStr,
+            evictedCount: evictedKeys.length,
+            evictedKeys: evictedKeys
+          });
+        }
+
+        // Set TTL metadata for the newly cached item
+        const ttlStart = Date.now();
+        await ttlManager.onItemAdded(itemKeyStr, cacheMap);
+        const ttlDuration = Date.now() - ttlStart;
+
+        // Remove evicted items from cache
+        for (const evictedKey of evictedKeys) {
+          const parsedKey = JSON.parse(evictedKey);
+          await cacheMap.delete(parsedKey);
+          logger.debug('CACHE_OP: Removed evicted item', { evictedKey });
+        }
+
+        // Emit event for item retrieved from API
+        const event = CacheEventFactory.itemRetrieved(item.key, item as V, 'api');
+        context.eventEmitter.emit(event);
+
+        const totalDuration = Date.now() - startTime;
+        logger.debug('CACHE_OP: get() completed successfully (cache miss)', {
+          key: keyStr,
+          apiDuration,
+          cacheSetDuration,
+          metadataDuration,
+          evictionDuration,
+          ttlDuration,
+          totalDuration,
+          evictedCount: evictedKeys.length
         });
-      }
-
-      // Set TTL metadata for the newly cached item
-      const ttlStart = Date.now();
-      await ttlManager.onItemAdded(itemKeyStr, cacheMap);
-      const ttlDuration = Date.now() - ttlStart;
-
-      // Remove evicted items from cache
-      for (const evictedKey of evictedKeys) {
-        const parsedKey = JSON.parse(evictedKey);
-        await cacheMap.delete(parsedKey);
-        logger.debug('CACHE_OP: Removed evicted item', { evictedKey });
-      }
-
-      // Emit event for item retrieved from API
-      const event = CacheEventFactory.itemRetrieved(ret.key, ret as V, 'api');
-      context.eventEmitter.emit(event);
-
-      const totalDuration = Date.now() - startTime;
-      logger.debug('CACHE_OP: get() completed successfully (cache miss)', {
-        key: keyStr,
-        apiDuration,
-        cacheSetDuration,
-        metadataDuration,
-        evictionDuration,
-        ttlDuration,
-        totalDuration,
-        evictedCount: evictedKeys.length
       });
     } else {
       logger.debug('CACHE_OP: API returned null', {
@@ -357,8 +365,6 @@ async function executeGetLogic<
       });
     }
   } catch (e: any) {
-    // Ensure we clean up the in-flight request on error
-    inFlightRequests.delete(requestKeyStr);
     const duration = Date.now() - startTime;
     logger.error("CACHE_OP: get() operation failed", {
       operation: 'get',

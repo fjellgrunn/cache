@@ -374,6 +374,10 @@ export class EnhancedMemoryCacheMap<
     }
   }
 
+  public async getQueryHashes(): Promise<string[]> {
+    return Object.keys(this.queryResultCache);
+  }
+
   public async clearQueryResults(): Promise<void> {
     this.queryResultCache = {};
     this.queryResultsCacheSize = 0;
@@ -413,7 +417,8 @@ export class EnhancedMemoryCacheMap<
         return !hashedKeysToInvalidate.has(hashedItemKey);
       });
 
-      if (filteredKeys.length === 0) {
+      if (filteredKeys.length === entry.itemKeys.length) continue;
+      if (filteredKeys.length === 0 || entry.metadata?.pagination) {
         // If no keys remain after filtering, remove the entire query
         queriesToRemove.push(queryHash);
       } else if (filteredKeys.length !== entry.itemKeys.length) {

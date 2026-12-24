@@ -1,3 +1,4 @@
+import { readScope } from './requestScope.js';
 import {
   Item,
   ItemQuery,
@@ -77,6 +78,8 @@ async function executeOneLogic<
   }
 
   // Generate query hash for caching
+  const scope = readScope(cacheMap);
+  if (scope.barrier) await scope.barrier;
   const queryHash = createQueryHash(pkType, query, locations);
   logger.debug('QUERY_CACHE: Generated query hash for one()', {
     queryHash,
@@ -120,7 +123,7 @@ async function executeOneLogic<
         queryHash,
         itemKey: JSON.stringify(itemKey)
       });
-      cacheMap.deleteQueryResult(queryHash);
+      await scope.commit(() => cacheMap.deleteQueryResult(queryHash));
     }
   } else {
     logger.debug('QUERY_CACHE: Cache MISS - No cached query result found', { queryHash });
@@ -144,7 +147,7 @@ async function executeOneLogic<
       const foundItem = directCachedItems[0]; // Take first match for 'one' operation
 
       // Cache the query result for future use
-      await cacheMap.setQueryResult(queryHash, [foundItem.key]);
+      await scope.commit(() => cacheMap.setQueryResult(queryHash, [foundItem.key]));
       logger.debug('QUERY_CACHE: Stored query result from direct cache hit', {
         queryHash,
         itemKey: JSON.stringify(foundItem.key)
@@ -180,55 +183,58 @@ async function executeOneLogic<
         queryHash,
         itemKey: JSON.stringify(retItem.key)
       });
-      await cacheMap.set(retItem.key, retItem);
+      const item = retItem;
+      await scope.commit(async () => {
+        await cacheMap.set(item.key, item);
 
-      // Create base metadata if it doesn't exist (needed for TTL and eviction)
-      const keyStr = JSON.stringify(retItem.key);
-      const metadata = await cacheMap.getMetadata(keyStr);
-      if (!metadata) {
-        const now = Date.now();
-        const baseMetadata = {
-          key: keyStr,
-          addedAt: now,
-          lastAccessedAt: now,
-          accessCount: 1,
-          estimatedSize: estimateValueSize(retItem)
-        };
-        await cacheMap.setMetadata(keyStr, baseMetadata);
-      }
+        // Create base metadata if it doesn't exist (needed for TTL and eviction)
+        const keyStr = JSON.stringify(item.key);
+        const metadata = await cacheMap.getMetadata(keyStr);
+        if (!metadata) {
+          const now = Date.now();
+          const baseMetadata = {
+            key: keyStr,
+            addedAt: now,
+            lastAccessedAt: now,
+            accessCount: 1,
+            estimatedSize: estimateValueSize(item)
+          };
+          await cacheMap.setMetadata(keyStr, baseMetadata);
+        }
 
-      // Set TTL metadata for the newly cached item
-      await ttlManager.onItemAdded(keyStr, cacheMap);
+        // Set TTL metadata for the newly cached item
+        await ttlManager.onItemAdded(keyStr, cacheMap);
 
-      // Handle eviction for the newly cached item
-      const evictedKeys = await context.evictionManager.onItemAdded(keyStr, retItem, cacheMap);
-      // Remove evicted items from cache
-      for (const evictedKey of evictedKeys) {
-        const parsedKey = JSON.parse(evictedKey);
-        await cacheMap.delete(parsedKey);
-        logger.debug('QUERY_CACHE: Evicted item due to cache limits', {
-          evictedKey,
-          queryHash
+        // Handle eviction for the newly cached item
+        const evictedKeys = await context.evictionManager.onItemAdded(keyStr, item, cacheMap);
+        // Remove evicted items from cache
+        for (const evictedKey of evictedKeys) {
+          const parsedKey = JSON.parse(evictedKey);
+          await cacheMap.delete(parsedKey);
+          logger.debug('QUERY_CACHE: Evicted item due to cache limits', {
+            evictedKey,
+            queryHash
+          });
+        }
+
+        // Store query result (single item key) in query cache
+        await cacheMap.setQueryResult(queryHash, [item.key]);
+        logger.debug('QUERY_CACHE: Stored query result in query cache', {
+          queryHash,
+          itemKey: JSON.stringify(item.key)
         });
-      }
-
-      // Store query result (single item key) in query cache
-      await cacheMap.setQueryResult(queryHash, [retItem.key]);
-      logger.debug('QUERY_CACHE: Stored query result in query cache', {
-        queryHash,
-        itemKey: JSON.stringify(retItem.key)
       });
     } else {
       logger.debug('QUERY_CACHE: API returned null, caching empty result', { queryHash });
       // Store empty result in query cache
-      await cacheMap.setQueryResult(queryHash, []);
+      await scope.commit(() => cacheMap.setQueryResult(queryHash, [], { locations }));
       logger.debug('QUERY_CACHE: Cached empty query result', { queryHash });
     }
   } catch (e: unknown) {
     if (e instanceof NotFoundError) {
       // Handle not found gracefully - cache empty result
       logger.debug('QUERY_CACHE: API returned NotFoundError, caching empty result', { queryHash });
-      await cacheMap.setQueryResult(queryHash, []);
+      await scope.commit(() => cacheMap.setQueryResult(queryHash, [], { locations }));
       logger.debug('QUERY_CACHE: Cached empty query result for not found', { queryHash });
     } else {
       logger.debug('QUERY_CACHE: API error occurred', {

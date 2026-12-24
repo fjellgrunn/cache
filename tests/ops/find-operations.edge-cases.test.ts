@@ -19,14 +19,15 @@ describe("find operation edge cases", () => {
       get: vi.fn(),
       set: vi.fn(),
       delete: vi.fn(),
-      getQueryResult: vi.fn(),
+      getQueryResultWithMetadata: vi.fn(),
       setQueryResult: vi.fn(),
       deleteQueryResult: vi.fn(),
       implementationType: "memory/test"
     };
 
     mockTtlManager = {
-      onItemAdded: vi.fn()
+      onItemAdded: vi.fn(),
+      isTTLEnabled: () => false
     };
 
     mockEvictionManager = {
@@ -59,7 +60,10 @@ describe("find operation edge cases", () => {
       const item2 = { key: { kt: "test", pk: "2" }, name: "item2" };
       const cachedKeys = [item1.key, item2.key];
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({
+        itemKeys: cachedKeys,
+        metadata: { pagination: { total: cachedKeys.length, returned: cachedKeys.length, offset: 0, hasMore: false } }
+      });
       mockCacheMap.get.mockImplementation((key: any) => {
         if (key.pk === "1") return Promise.resolve(item1);
         if (key.pk === "2") return Promise.resolve(item2);
@@ -82,7 +86,10 @@ describe("find operation edge cases", () => {
         metadata: { total: 1, returned: 1, offset: 0, hasMore: false }
       };
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({
+        itemKeys: cachedKeys,
+        metadata: { pagination: { total: cachedKeys.length, returned: cachedKeys.length, offset: 0, hasMore: false } }
+      });
       mockCacheMap.get.mockImplementation((key: any) => {
         if (key.pk === "1") return Promise.resolve(item1);
         return Promise.resolve(null); // item2 is missing
@@ -104,7 +111,7 @@ describe("find operation edge cases", () => {
         metadata: { total: 1, returned: 1, offset: 0, hasMore: false }
       };
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(null);
       mockApi.find.mockResolvedValueOnce(freshResult);
 
       const [ctx, result] = await find("testFinder", {}, [], mockContext);
@@ -120,7 +127,7 @@ describe("find operation edge cases", () => {
         metadata: { total: 0, returned: 0, offset: 0, hasMore: false }
       };
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(null);
       mockApi.find.mockResolvedValueOnce(freshResult);
 
       const [ctx, result] = await find("testFinder", {}, [], mockContext);
@@ -131,7 +138,7 @@ describe("find operation edge cases", () => {
   });
 
   describe("pagination handling", () => {
-    it("should apply pagination to cached results", async () => {
+    it("should return the server page without applying the offset twice", async () => {
       const items = [
         { key: { kt: "test", pk: "1" }, name: "item1" },
         { key: { kt: "test", pk: "2" }, name: "item2" },
@@ -140,7 +147,10 @@ describe("find operation edge cases", () => {
       ];
       const cachedKeys = items.map(i => i.key);
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({
+        itemKeys: cachedKeys.slice(1, 3),
+        metadata: { pagination: { total: 4, returned: 2, offset: 1, limit: 2, hasMore: true } }
+      });
       mockCacheMap.get.mockImplementation((key: any) => {
         const item = items.find(i => i.key.pk === key.pk);
         return Promise.resolve(item || null);
@@ -168,7 +178,10 @@ describe("find operation edge cases", () => {
       ];
       const cachedKeys = items.map(i => i.key);
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({
+        itemKeys: [],
+        metadata: { pagination: { total: cachedKeys.length, returned: 0, offset: 100, limit: 10, hasMore: false } }
+      });
       mockCacheMap.get.mockImplementation((key: any) => {
         const item = items.find(i => i.key.pk === key.pk);
         return Promise.resolve(item || null);
@@ -192,7 +205,10 @@ describe("find operation edge cases", () => {
       ];
       const cachedKeys = items.map(i => i.key);
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({ itemKeys: cachedKeys });
+      mockApi.find.mockResolvedValueOnce({
+        items: [], metadata: { total: 1, returned: 0, limit: 0, offset: 0, hasMore: true }
+      });
       mockCacheMap.get.mockImplementation((key: any) => {
         const item = items.find(i => i.key.pk === key.pk);
         return Promise.resolve(item || null);
@@ -216,7 +232,7 @@ describe("find operation edge cases", () => {
       const freshItems = [{ key: { kt: "test", pk: "fresh" }, name: "fresh" }];
       
       mockContext.options = { bypassCache: true };
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedItems.map(i => i.key));
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(cachedItems.map(i => i.key));
       mockApi.find.mockResolvedValueOnce({
         items: freshItems,
         metadata: { total: 1, returned: 1, offset: 0, hasMore: false }
@@ -226,7 +242,7 @@ describe("find operation edge cases", () => {
 
       expect(result.items).toHaveLength(1);
       expect(result.items[0].name).toBe("fresh");
-      expect(mockCacheMap.getQueryResult).not.toHaveBeenCalled();
+      expect(mockCacheMap.getQueryResultWithMetadata).not.toHaveBeenCalled();
     });
 
     it("should not cache results when bypassCache is enabled", async () => {
@@ -250,7 +266,7 @@ describe("find operation edge cases", () => {
         { key: { kt: "test", pk: "2" }, name: "item2" }
       ];
       
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(null);
       mockApi.find.mockResolvedValueOnce({
         items,
         metadata: { total: 2, returned: 2, offset: 0, hasMore: false }
@@ -270,7 +286,7 @@ describe("find operation edge cases", () => {
 
   describe("parameter normalization", () => {
     it("should generate consistent hash for equivalent parameters", async () => {
-      mockCacheMap.getQueryResult.mockResolvedValue(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValue(null);
       mockApi.find.mockResolvedValue({
         items: [],
         metadata: { total: 0, returned: 0, offset: 0, hasMore: false }
@@ -290,7 +306,7 @@ describe("find operation edge cases", () => {
     });
 
     it("should handle Date parameters", async () => {
-      mockCacheMap.getQueryResult.mockResolvedValue(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValue(null);
       mockApi.find.mockResolvedValue({
         items: [],
         metadata: { total: 0, returned: 0, offset: 0, hasMore: false }
@@ -304,7 +320,7 @@ describe("find operation edge cases", () => {
     });
 
     it("should handle array parameters", async () => {
-      mockCacheMap.getQueryResult.mockResolvedValue(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValue(null);
       mockApi.find.mockResolvedValue({
         items: [],
         metadata: { total: 0, returned: 0, offset: 0, hasMore: false }
@@ -318,7 +334,7 @@ describe("find operation edge cases", () => {
 
   describe("error handling", () => {
     it("should propagate API errors", async () => {
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(null);
       mockApi.find.mockRejectedValueOnce(new Error("API Error"));
 
       await expect(find("testFinder", {}, [], mockContext))
@@ -326,7 +342,7 @@ describe("find operation edge cases", () => {
     });
 
     it("should handle cache errors gracefully", async () => {
-      mockCacheMap.getQueryResult.mockRejectedValueOnce(new Error("Cache Error"));
+      mockCacheMap.getQueryResultWithMetadata.mockRejectedValueOnce(new Error("Cache Error"));
       mockApi.find.mockResolvedValueOnce({
         items: [{ key: { kt: "test", pk: "1" }, name: "item" }],
         metadata: { total: 1, returned: 1, offset: 0, hasMore: false }
@@ -341,7 +357,7 @@ describe("find operation edge cases", () => {
 
   describe("event emission", () => {
     it("should emit query event after successful find", async () => {
-      mockCacheMap.getQueryResult.mockResolvedValueOnce(null);
+      mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce(null);
       mockApi.find.mockResolvedValueOnce({
         items: [{ key: { kt: "test", pk: "1" }, name: "item" }],
         metadata: { total: 1, returned: 1, offset: 0, hasMore: false }
@@ -372,7 +388,7 @@ describe("query cache race conditions", () => {
       get: vi.fn(),
       set: vi.fn(),
       delete: vi.fn(),
-      getQueryResult: vi.fn(),
+      getQueryResultWithMetadata: vi.fn(),
       setQueryResult: vi.fn(),
       deleteQueryResult: vi.fn(),
       implementationType: "memory/test"
@@ -382,7 +398,7 @@ describe("query cache race conditions", () => {
       api: mockApi,
       cacheMap: mockCacheMap,
       pkType: "test",
-      ttlManager: { onItemAdded: vi.fn() },
+      ttlManager: { onItemAdded: vi.fn(), isTTLEnabled: () => false },
       evictionManager: { onItemAdded: vi.fn().mockResolvedValue([]) },
       eventEmitter: { emit: vi.fn() },
       coordinate: { kta: ["test"] },
@@ -399,7 +415,10 @@ describe("query cache race conditions", () => {
     const cachedKeys = [item1.key, { kt: "test", pk: "2" }];
     
     // Query cache returns keys for 2 items
-    mockCacheMap.getQueryResult.mockResolvedValueOnce(cachedKeys);
+    mockCacheMap.getQueryResultWithMetadata.mockResolvedValueOnce({
+      itemKeys: cachedKeys,
+      metadata: { pagination: { total: cachedKeys.length, returned: cachedKeys.length, offset: 0, hasMore: false } }
+    });
     
     // But one item has been evicted
     mockCacheMap.get
@@ -427,7 +446,7 @@ describe("query cache race conditions", () => {
       resolveApi = resolve;
     });
     
-    mockCacheMap.getQueryResult.mockResolvedValue(null);
+    mockCacheMap.getQueryResultWithMetadata.mockResolvedValue(null);
     mockApi.find.mockReturnValue(apiPromise);
 
     // Start two concurrent find operations

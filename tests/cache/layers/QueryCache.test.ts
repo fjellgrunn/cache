@@ -300,14 +300,16 @@ describe('QueryCache', () => {
 
     it('should respect createdAt timestamps', async () => {
       const queryKey = 'timestamp-query';
-      const result = createQueryResult(['item1']);
       const beforeTime = new Date();
+      const result = createQueryResult(['item1']);
+      const createdAt = result.metadata.createdAt.getTime();
       
       await queryCache.setResult(queryKey, result);
       
       const retrieved = await queryCache.getResult(queryKey);
       expect(retrieved?.metadata.createdAt).toBeInstanceOf(Date);
       expect(retrieved?.metadata.createdAt.getTime()).toBeGreaterThanOrEqual(beforeTime.getTime());
+      expect(retrieved?.metadata.createdAt.getTime()).toBe(createdAt);
     });
 
     it('should handle queries with existing createdAt', async () => {

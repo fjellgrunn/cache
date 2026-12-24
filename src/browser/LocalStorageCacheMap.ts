@@ -1,3 +1,4 @@
+import { restoreEventDates } from './readItem.js';
 import {
   AllItemTypeArrays,
   ComKey,
@@ -16,6 +17,7 @@ import { CacheItemMetadata } from "../eviction/EvictionStrategy.js";
 import LibLogger from "../logger.js";
 
 const logger = LibLogger.get("LocalStorageCacheMap");
+const normalizeIdentity = createNormalizedHashFunction<unknown>();
 
 /**
  * LocalStorage implementation of CacheMap for browser environments.
@@ -165,34 +167,39 @@ export class LocalStorageCacheMap<
     return this.getAllKeysStartingWith(`${this.keyPrefix}:`);
   }
 
+  // A legacy slot is shared by every parent of a given child ID. Check the
+  // complete, normalized key in the envelope before reading or removing it.
+  private rowSlots(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): string[] {
+    const slots = [this.getStorageKey(key)];
+    if (typeof key?.kt === 'string' && key.pk != null) {
+      slots.push(`${this.keyPrefix}:${key.kt}:${key.pk}`);
+    }
+    return slots;
+  }
+
+  private matchesRow(slot: string, key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): { value: V } | null {
+    const stored = localStorage.getItem(slot);
+    if (!stored) return null;
+    try {
+      const parsed = JSON.parse(stored);
+      if (parsed?.originalKey && normalizeIdentity(parsed.originalKey) === normalizeIdentity(key)) return parsed;
+    } catch (error) {
+      logger.debug('Failed to parse stored value', { error });
+    }
+    return null;
+  }
+
   public async get(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): Promise<V | null> {
     logger.trace('get', { key });
-
     try {
-      const storageKey = this.getStorageKey(key);
-      let stored = localStorage.getItem(storageKey);
-      // Fallback: attempt legacy key without hashing (for tests that set raw key)
-      if (!stored && typeof (key as any)?.kt === 'string' && (key as any)?.pk) {
-        const legacyKey = `${this.keyPrefix}:${(key as any).kt}:${(key as any).pk}`;
-        stored = localStorage.getItem(legacyKey);
+      for (const slot of this.rowSlots(key)) {
+        const entry = this.matchesRow(slot, key);
+        if (entry) return restoreEventDates(entry.value ?? null);
       }
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          // Verify the original key matches (for collision detection)
-          if (this.normalizedHashFunction(parsed.originalKey) === this.normalizedHashFunction(key)) {
-            return parsed.value as V;
-          }
-        } catch (parseError) {
-          logger.debug('Failed to parse stored value', { key, error: parseError });
-          return null;
-        }
-      }
-      return null;
     } catch (error) {
       logger.error('Error retrieving from localStorage', { key, error });
-      return null;
     }
+    return null;
   }
 
   public async set(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>, value: V): Promise<void> {
@@ -254,18 +261,7 @@ export class LocalStorageCacheMap<
 
   public async includesKey(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): Promise<boolean> {
     try {
-      const storageKey = this.getStorageKey(key);
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          return this.normalizedHashFunction(parsed.originalKey) === this.normalizedHashFunction(key);
-        } catch (parseError) {
-          logger.debug('Failed to parse stored value in includesKey', { key, error: parseError });
-          return false;
-        }
-      }
-      return false;
+      return this.rowSlots(key).some(slot => !!this.matchesRow(slot, key));
     } catch (error) {
       logger.error('Error checking key in localStorage', { key, error });
       return false;
@@ -276,8 +272,9 @@ export class LocalStorageCacheMap<
     logger.trace('delete', { key });
 
     try {
-      const storageKey = this.getStorageKey(key);
-      localStorage.removeItem(storageKey);
+      const [current, legacy] = this.rowSlots(key);
+      localStorage.removeItem(current);
+      if (legacy && this.matchesRow(legacy, key)) localStorage.removeItem(legacy);
     } catch (error) {
       logger.error('Error deleting from localStorage', { key, error });
       throw error;
@@ -382,8 +379,8 @@ export class LocalStorageCacheMap<
       const storageKeys = this.getAllStorageKeys();
       for (const storageKey of storageKeys) {
         const parsed = this.parseStorageEntry(storageKey);
-        if (parsed?.value) {
-          values.push(parsed.value);
+        if (parsed?.originalKey && parsed.value) {
+          values.push(restoreEventDates<V>(parsed.value));
         }
       }
     } catch (error) {
@@ -560,13 +557,11 @@ export class LocalStorageCacheMap<
       return;
     }
 
-    // Delete the actual cache entries without triggering individual query invalidations
-    for (const key of keys) {
-      await this.delete(key);
-    }
-
-    // For bulk invalidation, remove entire queries (don't filter)
+    // A failed deletion must not leave every later key and query stale.
+    const deletions = await Promise.allSettled(keys.map(key => this.delete(key)));
     await this.invalidateQueriesReferencingKeys(keys);
+    const failure = deletions.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
   }
 
   /**
@@ -595,7 +590,8 @@ export class LocalStorageCacheMap<
         if (!stored) continue;
 
         try {
-          const itemKeys = JSON.parse(stored);
+          const entry = JSON.parse(stored);
+          const itemKeys = Array.isArray(entry) ? entry : entry?.itemKeys;
           if (Array.isArray(itemKeys)) {
             const queryReferencesInvalidatedKey = itemKeys.some(itemKey => {
               const hashedItemKey = this.normalizedHashFunction(itemKey);
@@ -649,6 +645,11 @@ export class LocalStorageCacheMap<
     if (keysToInvalidate.length > 0) {
       await this.invalidateItemKeys(keysToInvalidate);
     }
+  }
+
+  public async getQueryHashes(): Promise<string[]> {
+    const prefix = `${this.keyPrefix}:query:`;
+    return this.getAllKeysStartingWith(prefix).map(key => key.slice(prefix.length));
   }
 
   public async clearQueryResults(): Promise<void> {

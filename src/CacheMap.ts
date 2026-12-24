@@ -4,10 +4,18 @@ import {
   Item,
   ItemQuery,
   LocKeyArray,
+  PaginationMetadata,
   PriKey
 } from "@fjell/types";
 import { CacheItemMetadata, CacheMapMetadataProvider } from "./eviction/EvictionStrategy.js";
 import { CacheInfo } from "./Cache.js";
+
+export interface CachedQueryDetails {
+  pagination?: PaginationMetadata;
+  /** Ordered parent identity for selective invalidation, including empty pages. */
+  locations?: readonly { kt: string; lk: number | string }[];
+  expiresAt?: Date | string;
+}
 
 /**
  * Abstract base interface for cache map implementations.
@@ -98,7 +106,15 @@ export abstract class CacheMap<
   /**
    * Set a query result as a collection of item keys
    */
-  public abstract setQueryResult(queryHash: string, itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[]): Promise<void>;
+  public abstract setQueryResult(queryHash: string, itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[], metadata?: CachedQueryDetails): Promise<void>;
+
+  /** Needed to find empty pages during selective registry invalidation. */
+  public getQueryHashes?(): Promise<string[]>;
+  /** Without metadata support, page reads safely bypass cached keys. */
+  public getQueryResultWithMetadata?(queryHash: string): Promise<{
+    itemKeys: (ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>)[];
+    metadata?: CachedQueryDetails;
+  } | null>;
 
   /**
    * Get a query result as a collection of item keys

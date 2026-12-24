@@ -108,6 +108,9 @@ export interface Options<
   /** The type of cache to use */
   cacheType: CacheType;
 
+  /** Non-secret, stable partition for a principal and permission set. Create a new cache on change. */
+  accessScope?: string;
+
   /** Configuration for IndexedDB cache types */
   indexedDBConfig?: IndexedDBConfig;
 
@@ -248,9 +251,18 @@ export const createCacheMap = <
   L5 extends string = never
 >(
     kta: [S, ...string[]],
-    options: Options<V, S, L1, L2, L3, L4, L5>
+    options: Options<V, S, L1, L2, L3, L4, L5>,
+    scopes: string[] = []
   ): CacheMap<V, S, L1, L2, L3, L4, L5> => {
   
+  // Scope persistent rows as well as page keys. Sharing a row store would let
+  // a later write change what a page in a different access scope returns.
+  const partition = scopes.length || options.accessScope
+    ? 'fjell-scope:' + JSON.stringify([scopes, options.accessScope ?? null]) + ':'
+    : '';
+  const scoped = (value: string | undefined, fallback: string) =>
+    partition ? partition + (value ?? fallback) : value;
+
   // First create the underlying cache implementation
   let underlyingCache: CacheMap<V, S, L1, L2, L3, L4, L5>;
   
@@ -276,21 +288,21 @@ export const createCacheMap = <
     case 'localStorage':
       underlyingCache = new LocalStorageCacheMap<V, S, L1, L2, L3, L4, L5>(
         kta as any,
-        options.webStorageConfig?.keyPrefix
+        scoped(options.webStorageConfig?.keyPrefix, 'fjell-cache:')
       );
       break;
 
     case 'sessionStorage':
       underlyingCache = new SessionStorageCacheMap<V, S, L1, L2, L3, L4, L5>(
         kta as any,
-        options.webStorageConfig?.keyPrefix
+        scoped(options.webStorageConfig?.keyPrefix, 'fjell-cache:')
       );
       break;
 
     case 'indexedDB':
       underlyingCache = new IndexDBCacheMap<V, S, L1, L2, L3, L4, L5>(
         kta as any,
-        options.indexedDBConfig?.dbName,
+        scoped(options.indexedDBConfig?.dbName, 'fjell-cache'),
         options.indexedDBConfig?.storeName,
         options.indexedDBConfig?.version
       );
@@ -347,10 +359,14 @@ export const validateOptions = <
   L4 extends string = never,
   L5 extends string = never
 >(options: Options<V, S, L1, L2, L3, L4, L5>): void => {
+  if (options.accessScope !== void 0 && (typeof options.accessScope !== 'string' || !options.accessScope.trim())) {
+    throw new Error('accessScope must be a non-empty string');
+  }
   // First, validate that no unknown properties are present
   const validProperties = new Set([
     // Core options
     'cacheType',
+    'accessScope',
     'enableDebugLogging',
     'autoSync',
     'ttl',
@@ -561,7 +577,7 @@ export const validateOptions = <
     if (options.evictionConfig.type) {
       const validTypes = new Set(['lru', 'lfu', 'fifo', 'mru', 'random', 'arc', '2q']);
       if (!validTypes.has(options.evictionConfig.type)) {
-        const suggestions = {
+        const aliases: Record<string, string> = {
           'LRU': 'lru',
           'LFU': 'lfu',
           'FIFO': 'fifo',
@@ -571,7 +587,8 @@ export const validateOptions = <
           '2Q': '2q',
           'twoqueue': '2q',
           'two_queue': '2q'
-        }[options.evictionConfig.type];
+        };
+        const suggestions = aliases[options.evictionConfig.type];
 
         const suggestionText = suggestions ? ` Did you mean "${suggestions}"?` : '';
         throw new Error(`Invalid eviction strategy type: "${options.evictionConfig.type}".` +

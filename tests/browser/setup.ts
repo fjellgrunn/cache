@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 // Ensure Buffer is available for browser tests (needed by @fjell/logging)
 // This must be done before any other code that might import @fjell packages
@@ -118,6 +118,12 @@ if (typeof globalThis.window === 'undefined') {
                 }, 0);
                 return request;
               }),
+              getAllKeys: vi.fn(() => {
+                const result = Array.from(mockStorage.keys(), key => JSON.parse(key));
+                const request = { onsuccess: null as any, onerror: null as any, result };
+                setTimeout(() => request.onsuccess?.({ target: request }), 0);
+                return request;
+              }),
               openCursor: vi.fn(() => {
                 const request = { onsuccess: null as any, onerror: null as any };
                 const entries = Array.from(mockStorage.entries());
@@ -184,6 +190,14 @@ if (typeof globalThis.window === 'undefined') {
 
   globalThis.window.indexedDB = mockIndexedDB as any;
   globalThis.indexedDB = mockIndexedDB as any;
+  // Isolate failure-injection tests even when an assertion throws.
+  const initialOpen = mockIndexedDB.open;
+  afterEach(() => {
+    initialOpen.mockReset();
+    mockIndexedDB.open = initialOpen;
+    globalThis.window.indexedDB = mockIndexedDB as any;
+    globalThis.indexedDB = mockIndexedDB as any;
+  });
 
   // Mock Storage constructor for prototype tests
   globalThis.Storage = function Storage() { } as any;

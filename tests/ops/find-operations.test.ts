@@ -6,6 +6,7 @@ import { AllOperationResult, ComKey, FindOperationResult, Item, PriKey, UUID } f
 import { CacheContext, createCacheContext } from '../../src/CacheContext';
 import { Options } from '../../src/Options';
 import { createFinderHash } from '../../src/normalization';
+import { pageKey } from '../../src/ops/page';
 import { CacheStatsManager } from '../../src/CacheStats';
 import { createCoordinate } from '@fjell/core';
 
@@ -124,8 +125,10 @@ describe('Find Operations', () => {
       cacheMap.set(priKey2, testItems[1]);
 
       // Pre-populate query cache
-      const queryHash = createFinderHash(finder, params, locations);
-      cacheMap.setQueryResult(queryHash, [priKey1, priKey2]);
+      const queryHash = pageKey('find', JSON.stringify([createFinderHash(finder, params, locations), [null, 0]]), 'test');
+      await cacheMap.setQueryResult(queryHash, [priKey1, priKey2], {
+        pagination: { total: 2, returned: 2, offset: 0, hasMore: false }
+      });
 
       const [updatedContext, results] = await find(
         finder,
@@ -149,8 +152,10 @@ describe('Find Operations', () => {
       cacheMap.set(priKey1, testItems[0]);
 
       // Pre-populate query cache with keys for both items (but second item not in cache)
-      const queryHash = createFinderHash(finder, params, locations);
-      cacheMap.setQueryResult(queryHash, [priKey1, priKey2]);
+      const queryHash = pageKey('find', JSON.stringify([createFinderHash(finder, params, locations), [null, 0]]), 'test');
+      await cacheMap.setQueryResult(queryHash, [priKey1, priKey2], {
+        pagination: { total: 2, returned: 2, offset: 0, hasMore: false }
+      });
 
       mockApi.find.mockResolvedValue({
         items: [testItems[0], testItems[1]],
@@ -284,9 +289,9 @@ describe('Find Operations', () => {
       const finder = 'null-cache-test';
       const params = { value: 100 };
 
-      // Mock getQueryResult to return null
-      const originalGetQueryResult = cacheMap.getQueryResult;
-      cacheMap.getQueryResult = vi.fn().mockReturnValue(null);
+      // Mock getQueryResultWithMetadata to return null
+      const originalGetQueryResult = cacheMap.getQueryResultWithMetadata;
+      cacheMap.getQueryResultWithMetadata = vi.fn().mockReturnValue(null);
 
       mockApi.find.mockResolvedValue({
         items: [testItems[0]],
@@ -305,7 +310,7 @@ describe('Find Operations', () => {
       expect(results.metadata.total).toBe(1);
 
       // Restore original method
-      cacheMap.getQueryResult = originalGetQueryResult;
+      cacheMap.getQueryResultWithMetadata = originalGetQueryResult;
     });
 
     it('should handle empty cached item keys array', async () => {
@@ -313,8 +318,10 @@ describe('Find Operations', () => {
       const params = { value: 100 };
 
       // Set up empty query result cache
-      const queryHash = createFinderHash(finder, params, []);
-      cacheMap.setQueryResult(queryHash, []);
+      const queryHash = pageKey('find', JSON.stringify([createFinderHash(finder, params, []), [null, 0]]), 'test');
+      await cacheMap.setQueryResult(queryHash, [], {
+        pagination: { total: 0, returned: 0, offset: 0, hasMore: false }
+      });
 
       mockApi.find.mockResolvedValue({
         items: [testItems[0]],

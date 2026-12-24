@@ -22,7 +22,7 @@ export const reset = async <
     validateOptions(options);
 
     // Create a new cache map with the provided configuration
-    const newCacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, options);
+    const newCacheMap = createCacheMap<V, S, L1, L2, L3, L4, L5>(coordinate.kta, options, coordinate.scopes);
 
     return [newCacheMap];
   } catch (error) {
