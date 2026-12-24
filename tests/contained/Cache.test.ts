@@ -158,13 +158,20 @@ describe("Combined Item Cache Tests", () => {
     expect(mockApi.allFacet).toHaveBeenCalledWith(facet, {}, []);
   });
 
-  it("should call the create method with correct parameters", async () => {
-    // @ts-ignore
+  it("forwards a contained create with its matching parent", async () => {
     mockApi.create.mockResolvedValue(items[0]);
-    const itemProps: Partial<Item<"test", "container">> = { key: key1 };
-    const locations: LocKeyArray<"container"> = loc2;
-    await itemCache.operations.create(itemProps, { locations });
+    const itemProps: Partial<TestItem> = { key: key1 };
+    const locations: LocKeyArray<"container"> = loc1;
+    const result = await itemCache.operations.create(itemProps, { locations });
+    expect(result.key).toEqual(key1);
+    expect(mockApi.create).toHaveBeenCalledTimes(1);
     expect(mockApi.create).toHaveBeenCalledWith(itemProps, { locations });
+  });
+
+  it("rejects a contained create under a different parent before any write", async () => {
+    await expect(itemCache.operations.create({ key: key1 }, { locations: loc2 }))
+      .rejects.toThrow("Conflicting parent locations for write");
+    expect(mockApi.create).not.toHaveBeenCalled();
   });
 
   it("should call the get method with correct parameters", async () => {

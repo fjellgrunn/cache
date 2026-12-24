@@ -93,12 +93,20 @@ export async function readRoster(api: ClientApi<Player, 'player', 'team'>) {
 }
 ```
 
+When using `operations.create(item, { key })` the requested key is passed
+to the client. If `operations.upsert(key, item)` finds no record, its create
+uses the same key. This read followed by an insert is not atomic. The server
+must authorize the key and enforce uniqueness. A lost response requires
+reconciliation before sending another create.
+
 ### Paging, identity and invalidation
 
 - `all` and `find` keep the ordered keys and the server's pagination metadata together. A missing row or missing metadata causes a refetch. Use `metadata.hasMore` to decide whether to request another page. An empty page or a short page alone cannot determine completeness.
 - Pending reads and page lookups distinguish operation, filters, sort, effective limit and offset, full parent path and scope. Number `0` is a valid ID. As in other cache operations, normalized numeric and string representations of the same ID share a key.
 - Choose a stable, **non-secret** `accessScope` per permission partition. Recreate the cache with a fresh partition when access changes. Use separate registries for independent sessions. Built-in persistent stores partition their rows and queries. Custom adapters must isolate their own storage. Authorization remains the server's responsibility.
 - Pass the complete owner key with the nearest parent first. `invalidateOwner` matches the exact registry scopes and access scope, defaulting to unscoped. It removes the owner row, its embedded aggregates, descendant rows and affected lists, including empty lists. A membership change can invalidate sibling pages in that collection. Pass the team key itself to clear its whole roster.
+- When a create loses its response, `isCreateOutcomeUnknown(error)` from `@fjell/client-api` works through the cache. The cache clears affected query results for reconciliation and preserves the original error and request ID. Confirm the outcome with the server before creating again.
+- Await mutations before requesting the updated page. A completed create, update, remove, local set or action prevents an older read from restoring stale rows or page metadata on that cache map. A request already in progress can still resolve to its original caller.
 - Invalidation coordinates reads in the registered maps. Superseded calls can still return to their original callers, but cannot repopulate the invalidated cache. It does not broadcast to other tabs, other registries or unregistered caches. Propagate changes to those clients separately.
 - Custom `CacheMap` implementations should retain `CachedQueryDetails` in `setQueryResult` and implement `getQueryResultWithMetadata`. Without metadata the cache fetches a fresh page. Owner invalidation also needs `getQueryHashes` to enumerate affected queries and rejects when the index is unavailable.
 

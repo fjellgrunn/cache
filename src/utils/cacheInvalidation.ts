@@ -1,3 +1,4 @@
+import { invalidateReads } from '../ops/requestScope.js';
 import { ComKey, LocKeyArray, PriKey } from "@fjell/types";
 import { isComKey, toKeyTypeArray } from "@fjell/core";
 import { Registry } from "@fjell/registry";
@@ -81,11 +82,10 @@ export const invalidateCachesByKeysAndKeyTypes = async (
           keysToInvalidate: cacheKeys.length
         });
 
-        // Invalidate only the specific items that were affected
-        await cacheInstance.cacheMap.invalidateItemKeys(cacheKeys);
-
-        // Also clear query results since the data has changed
-        await cacheInstance.cacheMap.clearQueryResults();
+        await invalidateReads(cacheInstance.cacheMap, async () => {
+          await cacheInstance.cacheMap.invalidateItemKeys(cacheKeys);
+          await cacheInstance.cacheMap.clearQueryResults();
+        });
 
         // Notify subscribers (e.g. React hooks) so they refetch
         cacheInstance.eventEmitter.emit(
@@ -122,7 +122,7 @@ export const invalidateCachesByKeysAndKeyTypes = async (
 
         // For location-based invalidation, we clear query results since
         // the location data has changed
-        await cacheInstance.cacheMap.clearQueryResults();
+        await invalidateReads(cacheInstance.cacheMap, () => cacheInstance.cacheMap.clearQueryResults());
 
         cacheInstance.eventEmitter.emit(
           CacheEventFactory.createQueryInvalidatedEvent(

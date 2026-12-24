@@ -1,10 +1,10 @@
 // A map is a cache boundary. Never share an in-flight read with a different
-// cache instance or with a read that started before a registry invalidation.
+// cache instance or with a read that started before a committed write or registry invalidation.
 interface State {
   id: number;
   revision: number;
   writing: Set<Promise<void>>;
-  barrier?: Promise<void>;
+  barrier?: Promise<unknown>;
 }
 const instances = new WeakMap<object, State>();
 let nextId = 0;
@@ -40,11 +40,11 @@ export function readScope(map: object) {
 }
 
 // Do not wait for the network. Callers of a superseded read still receive its
-// result, but its cache commit is discarded. New reads wait for storage cleanup.
-export function invalidateReads(map: object, remove: () => Promise<void>): Promise<void> {
+// result, but its cache commit is discarded. New reads wait only for local storage.
+export function invalidateReads<T>(map: object, write: () => Promise<T>): Promise<T> {
   const state = stateFor(map);
   state.revision++;
-  const pending = Promise.allSettled([...state.writing, state.barrier]).then(remove);
+  const pending = Promise.allSettled([...state.writing, state.barrier]).then(write);
   state.barrier = pending;
   const clear = () => {
     if (state.barrier === pending) delete state.barrier;

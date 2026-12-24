@@ -1,3 +1,4 @@
+import { invalidateReads } from './requestScope.js';
 import {
   ComKey,
   Item,
@@ -90,10 +91,12 @@ async function executeRemoveLogic<
     await api.remove(key);
     const apiDuration = Date.now() - startTime;
     
-    cacheMap.delete(key);
+    await invalidateReads(cacheMap, async () => {
+      await cacheMap.delete(key);
 
-    // Clear query results since this item might have been in cached queries
-    await cacheMap.clearQueryResults();
+      // Clear query results since this item might have been in cached queries
+      await cacheMap.clearQueryResults();
+    });
 
     // Emit events
     if (previousItem) {

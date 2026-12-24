@@ -13,7 +13,7 @@ import {
   PriKey,
 } from "@fjell/types";
 import { Operations as CoreOperations } from "@fjell/types";
-import { createAllFacetWrapper, createAllWrapper, createCreateWrapper, createGetWrapper, createOneWrapper, createRemoveWrapper, createUpdateWrapper, isComKey, isPriKey } from "@fjell/core";
+import { createAllFacetWrapper, createAllWrapper, createCreateWrapper, createGetWrapper, createOneWrapper, createRemoveWrapper, createUpdateWrapper, createUpsertWrapper, isComKey, isPriKey } from "@fjell/core";
 import { ClientApi } from "@fjell/client-api";
 import { Coordinate } from "@fjell/types";
 import { Options } from "./Options.js";
@@ -46,6 +46,7 @@ import { allFacet } from "./ops/allFacet.js";
 import { find } from "./ops/find.js";
 import { findOne } from "./ops/findOne.js";
 import { set } from "./ops/set.js";
+import { invalidateReads } from './ops/requestScope.js';
 import { reset } from "./ops/reset.js";
 import { TTLManager } from "./ttl/TTLManager.js";
 import { EvictionManager } from "./eviction/EvictionManager.js";
@@ -146,8 +147,7 @@ export class CacheMapOperations<
   }
 
   async create(item: Partial<V>, options?: CreateOptions<S, L1, L2, L3, L4, L5>): Promise<V> {
-    const locations = options?.locations || [] as LocKeyArray<L1, L2, L3, L4, L5>;
-    return create(item, locations, this.context).then(([ctx, result]) => result);
+    return create(item, options, this.context).then(([ctx, result]) => result);
   }
 
   async get(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>): Promise<V | null> {
@@ -173,16 +173,17 @@ export class CacheMapOperations<
   async reset(): Promise<void> {
     await reset(this.coordinate, this.options);
     // Clear the existing cache after creating new one
-    await this.cacheMap.clear();
+    await invalidateReads(this.cacheMap, () => this.cacheMap.clear());
   }
 
   async upsert(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>, itemProperties: Partial<V>, locations?: LocKeyArray<L1, L2, L3, L4, L5>): Promise<V> {
-    const existing = await this.get(key);
-    if (existing) {
-      return this.update(key, itemProperties);
-    } else {
-      return this.create(itemProperties, { locations: locations || [] as LocKeyArray<L1, L2, L3, L4, L5> } as CreateOptions<S, L1, L2, L3, L4, L5>);
-    }
+    // Validate the target against both the item and locations before a
+    // read. A missing row must be created under the original target key.
+    const run = createUpsertWrapper<V, S, L1, L2, L3, L4, L5>(this.coordinate, async () => {
+      const existing = await this.get(key);
+      return existing ? this.update(key, itemProperties) : this.create(itemProperties, { key });
+    }, { onError: error => error });
+    return run(key, itemProperties, locations);
   }
 
   async action(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>, actionName: string, body?: any): Promise<[any, any]> {
@@ -453,15 +454,13 @@ export class TwoLayerOperations<
   }
 
   async create(item: Partial<V>, options?: CreateOptions<S, L1, L2, L3, L4, L5>): Promise<V> {
-    const locations = options?.locations || [];
-    
     const wrappedCreate = createCreateWrapper(
       this.coordinate,
       async (i, locs) => await this.api.create(i, locs)
     );
     
-    const result = await wrappedCreate(item, { locations } as CreateOptions<S, L1, L2, L3, L4, L5>);
-    const createdItem = result[0];
+    const result = await wrappedCreate(item, options ?? { locations: [] as LocKeyArray<L1, L2, L3, L4, L5> });
+    const createdItem = Array.isArray(result) ? result[0] : result;
     
     // Store in item cache
     const itemKey = this.buildItemKey(createdItem);
@@ -700,12 +699,13 @@ export class TwoLayerOperations<
   // ===== PLACEHOLDER METHODS (TO BE IMPLEMENTED) =====
   
   async upsert(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>, itemProperties: Partial<V>, locations?: LocKeyArray<L1, L2, L3, L4, L5>): Promise<V> {
-    const existing = await this.get(key);
-    if (existing) {
-      return await this.update(key, itemProperties);
-    } else {
-      return await this.create(itemProperties, { locations: locations || [] as LocKeyArray<L1, L2, L3, L4, L5> });
-    }
+    // Validate the target against both the item and locations before a
+    // read. A missing row must be created under the original target key.
+    const run = createUpsertWrapper<V, S, L1, L2, L3, L4, L5>(this.coordinate, async () => {
+      const existing = await this.get(key);
+      return existing ? this.update(key, itemProperties) : this.create(itemProperties, { key });
+    }, { onError: error => error });
+    return run(key, itemProperties, locations);
   }
 
   async action(key: ComKey<S, L1, L2, L3, L4, L5> | PriKey<S>, actionName: string, body?: any): Promise<[any, any]> {
