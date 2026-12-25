@@ -272,10 +272,11 @@ export class CacheWarmer<T> {
    * Execute the actual operation with timeout handling
    */
   private async executeOperation(operation: WarmingOperation<T>, startTime: number): Promise<WarmingResult> {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       // Create timeout promise
       const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('Operation timeout')), this.options.operationTimeout);
+        deadline = setTimeout(() => reject(new Error('Operation timeout')), this.options.operationTimeout);
       });
 
       // Race between the operation and timeout
@@ -319,6 +320,9 @@ export class CacheWarmer<T> {
         duration,
         error: errorMessage
       };
+    } finally {
+      // A completed fetch must not keep a consumer alive until its old deadline.
+      if (deadline !== undefined) clearTimeout(deadline);
     }
   }
 

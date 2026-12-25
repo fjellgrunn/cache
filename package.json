@@ -1,7 +1,7 @@
 {
   "name": "@fjell/cache",
   "description": "Cache for Fjell",
-  "version": "5.1.0",
+  "version": "5.1.1",
   "keywords": [
     "cache",
     "fjell"
@@ -38,12 +38,12 @@
     "docs:test": "cd docs && npm run test"
   },
   "dependencies": {
-    "@fjell/client-api": "5.1.0",
-    "@fjell/core": "5.0.1",
-    "@fjell/http-api": "5.0.1",
-    "@fjell/logging": "5.0.1",
-    "@fjell/registry": "5.0.1",
-    "@fjell/types": "5.0.0",
+    "@fjell/client-api": "5.1.1",
+    "@fjell/core": "5.0.3",
+    "@fjell/http-api": "5.0.2",
+    "@fjell/logging": "5.0.2",
+    "@fjell/registry": "5.0.3",
+    "@fjell/types": "5.0.1",
     "fast-safe-stringify": "^2.1.1",
     "flatted": "^3.4.2",
     "yocto-queue": "^1.2.2"
@@ -52,7 +52,7 @@
     "@eslint/eslintrc": "^3.3.5",
     "@eslint/js": "^9.39.4",
     "@fjell/common-config": "^1.1.41",
-    "@fjell/validation": "5.0.1",
+    "@fjell/validation": "5.0.3",
     "@swc/core": "^1.15.43",
     "@tsconfig/recommended": "^1.0.13",
     "@types/multer": "^2.2.0",

@@ -252,41 +252,96 @@ describe('CacheWarmer', () => {
       expect(fetcher2).toHaveBeenCalledOnce();
     });
 
-    it('should respect concurrency limits', async () => {
-      // Create warmer with concurrency limit of 1
+    it.each([1, 2])('should respect concurrency limits of %i', async maxConcurrency => {
+      vi.useFakeTimers();
       const limitedWarmer = new CacheWarmer<TestItem>({
         interval: 1000,
-        maxConcurrency: 1,
+        maxConcurrency,
         operationTimeout: 100,
         debug: false
       });
+      let running = 0;
+      let peak = 0;
+      const slowFetcher = vi.fn(async (): Promise<TestItem[]> => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise<void>(resolve => setTimeout(resolve, 50));
+        running--;
+        return [];
+      });
 
-      const slowFetcher = vi.fn().mockImplementation(() =>
-        new Promise(resolve => setTimeout(() => resolve([]), 50))
-      );
+      try {
+        for (let i = 0; i < 3; i++) {
+          limitedWarmer.addOperation({
+            id: `op-${i}`,
+            params: { id: i },
+            priority: 5,
+            fetcher: slowFetcher
+          });
+        }
 
-      // Add multiple operations
-      for (let i = 0; i < 3; i++) {
-        limitedWarmer.addOperation({
-          id: `op-${i}`,
-          params: { id: i },
-          priority: 5,
-          fetcher: slowFetcher
-        });
+        const startTime = Date.now();
+        const cycle = limitedWarmer.performWarmingCycle();
+        await vi.advanceTimersByTimeAsync(49);
+        expect(slowFetcher).toHaveBeenCalledTimes(maxConcurrency);
+        expect(running).toBe(maxConcurrency);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(slowFetcher).toHaveBeenCalledTimes(Math.min(3, maxConcurrency * 2));
+        expect(running).toBe(1);
+        const expectedDuration = Math.ceil(3 / maxConcurrency) * 50;
+        await vi.advanceTimersByTimeAsync(expectedDuration - 50);
+        const results = await cycle;
+
+        expect(results).toHaveLength(3);
+        expect(results.every(r => r.success)).toBe(true);
+        expect(results.map(r => r.duration)).toEqual([50, 50, 50]);
+        expect(peak).toBe(maxConcurrency);
+        expect(running).toBe(0);
+        expect(slowFetcher).toHaveBeenCalledTimes(3);
+        expect(Date.now() - startTime).toBe(expectedDuration);
+      } finally {
+        limitedWarmer.cleanup();
+        vi.useRealTimers();
       }
+    });
 
-      const startTime = Date.now();
-      const results = await limitedWarmer.performWarmingCycle();
-      const duration = Date.now() - startTime;
+    it.each(['success', 'rejection', 'throw'])('clears the operation timer after %s', async outcome => {
+      vi.useFakeTimers();
+      try {
+        const fetcher = () => {
+          if (outcome === 'throw') throw new Error('fetcher failed');
+          if (outcome === 'rejection') return Promise.reject(new Error('fetcher failed'));
+          return Promise.resolve([{ id: '0', value: 0, category: 'A' }]);
+        };
+        warmer.addOperation({ id: 'probe', params: {}, priority: 1, fetcher });
+        const [result] = await warmer.warmOperations(['probe']);
+        expect(result.success).toBe(outcome === 'success');
+        if (result.success) expect(result.itemsWarmed).toBe(1);
+        else expect(result.error).toBe('fetcher failed');
+        expect(warmer.getStats().activeOperations).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
-      expect(results).toHaveLength(3);
-      expect(results.every(r => r.success)).toBe(true);
-      
-      // With concurrency of 1, operations should run sequentially
-      // Total time should be at least 3 * 50ms = 150ms
-      expect(duration).toBeGreaterThan(120);
-
-      limitedWarmer.cleanup();
+    it('keeps the deadline while a warming operation is still pending', async () => {
+      vi.useFakeTimers();
+      try {
+        const fetcher = () => new Promise<TestItem[]>(() => {});
+        warmer.addOperation({ id: 'pending', params: {}, priority: 1, fetcher });
+        const results = warmer.warmOperations(['pending']);
+        await vi.advanceTimersByTimeAsync(499);
+        expect(warmer.getStats().activeOperations).toBe(1);
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await results).toEqual([
+          expect.objectContaining({ success: false, duration: 500, error: 'Operation timeout' })
+        ]);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should handle empty operations list', async () => {
