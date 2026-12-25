@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c3636">
+<meta name="description" content="Caches Item operations close to the caller and manages freshness and invalidation.">
+<meta property="og:title" content="Fjell Cache">
+<meta property="og:image" content="https://fjellgrunn.github.io/cache/cache.webp">
+<meta property="og:image:alt" content="A red squirrel stores a pine cone in a tree hollow">
+<title>Cache · Fjell</title>
+<link rel="canonical" href="https://getfjell.com/cache.html">
+<link rel="icon" href="fjell.svg">
+<link rel="preload" href="fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="library.css?v=a85c5caa07929cf1">
+<link rel="stylesheet" href="diagrams.css?v=95707baedd74f41c">
+<script src="diagrams.js?v=4cfbca39f902c904" defer></script>
+<script src="editions.js?v=ff63c9750a55a56b" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Guide"><a class="brand" href="https://getfjell.com/"><img alt="" width="45" height="45" src="fjell.svg">Fjell</a><a href="https://getfjell.com/cache.html">Full guide</a><a class="mid" href="https://getfjell.com/components.html">Libraries</a><a href="https://github.com/fjellgrunn/cache">GitHub <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a></nav>
+<main id="main">
+<header><div><div class="ey">Application / @fjell/cache · 5.1.0</div>
+<h1>Cache</h1><p>Caches Item operations close to the caller and manages freshness and invalidation.</p>
+<div class="links"><a class="primary" href="#setup">Get started ↓</a><a href="#diagram">How it works ↓</a></div>
+</div>
+<figure class="cover"><img class="print" src="cache.webp" width="758" height="502" alt="A red squirrel stores a pine cone in a tree hollow" fetchpriority="high"><figcaption><b>FIG. 14</b> Read caching</figcaption></figure>
+</header>
+<section class="operation-chart" id="diagram" data-flow="cache" aria-labelledby="flow-title-cache">
+<div class="flow-head"><span>Compare outcomes</span><a href="https://getfjell.com/diagrams.html#flow-cache">All diagrams →</a></div>
+<h2 id="flow-title-cache">When does a read reach storage?</h2>
+<div class="case-switch" role="group" aria-label="Compare outcomes for read caching" hidden><button type="button" data-show="miss" aria-controls="cache-miss">Miss</button><button type="button" data-show="hit" aria-controls="cache-hit">Hit</button><button type="button" data-show="shared-failure" aria-controls="cache-shared-failure">Shared failure</button></div>
+<div class="scenes" aria-live="polite" aria-atomic="true"><figure class="case" data-scenario="miss" id="cache-miss">
+
+<div class="drawing line"><div class="station pos-1 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H4zM1 20h22M8 9l2 2-2 2M13 13h3"/></svg><span><strong>View</strong><small>entry 0</small></span></div><div class="station pos-2 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v15H4zM2 2h20v4H2zM9 10h6m-6 5h6"/></svg><span><strong>Cache</strong><small>no copy</small></span></div><div class="station pos-3 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a9 4 0 1 0 18 0A9 4 0 0 0 3 6ZM3 6v12a9 4 0 0 0 18 0V6M3 12a9 4 0 0 0 18 0"/></svg><span><strong>Reader</strong><small>fetch charge</small></span></div><div class="station pos-4 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h20v16H2zM2 9h20M6 6.5h.1M9 6.5h.1"/></svg><span><strong>Result</strong><small>−$12.50</small></span></div><div aria-hidden="true" class="wire wire-1"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div><div aria-hidden="true" class="wire wire-2"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div><div aria-hidden="true" class="wire wire-3"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div></div>
+<figcaption><b>Miss</b> The first read asks the backing reader for an authorized view. Cache it only for this session, projection and key.</figcaption>
+</figure><figure class="case" data-scenario="hit" id="cache-hit">
+
+<div class="drawing line"><div class="station pos-1 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H4zM1 20h22M8 9l2 2-2 2M13 13h3"/></svg><span><strong>View</strong><small>entry 0</small></span></div><div class="station pos-2 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v15H4zM2 2h20v4H2zM9 10h6m-6 5h6"/></svg><span><strong>Cache</strong><small>fresh copy</small></span></div><div class="station pos-3 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 5v5c0 6 5 10 9 12 4-2 9-6 9-12V5zM8 12l3 3 5-6"/></svg><span><strong>Scope</strong><small>still valid</small></span></div><div class="station pos-4 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h20v16H2zM2 9h20M6 6.5h.1M9 6.5h.1"/></svg><span><strong>Result</strong><small>−$12.50</small></span></div><div aria-hidden="true" class="wire wire-1"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div><div aria-hidden="true" class="wire wire-2"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div><div aria-hidden="true" class="wire wire-3"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div></div>
+<figcaption><b>Hit</b> The same authorized caller can reuse a fresh copy. This path needs no second storage read. A session change or invalidation ends that shortcut.</figcaption>
+</figure><figure class="case" data-scenario="shared-failure" id="cache-shared-failure">
+
+<div class="drawing join"><div class="station pos-1 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H4zM1 20h22M8 9l2 2-2 2M13 13h3"/></svg><span><strong>Caller A</strong><small>same key</small></span></div><div class="station pos-2 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H4zM1 20h22M8 9l2 2-2 2M13 13h3"/></svg><span><strong>Caller B</strong><small>same key</small></span></div><div class="station pos-3 warn"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 1.5 21h21zM12 9v5m0 3v.2"/></svg><span><strong>Shared GET</strong><small>one failed read</small></span></div><div class="station pos-4 plain"><svg class="glyph" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg><span><strong>Retry</strong><small>new request</small></span></div><div aria-hidden="true" class="wire wire-1"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 24C49 24 51 50 100 50M0 76C49 76 51 50 100 50"/></svg><i class="tip mid"></i></div><div aria-hidden="true" class="wire wire-2"><svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" fill="none"><path vector-effect="non-scaling-stroke" d="M0 50H100"/></svg><i class="tip mid"></i></div></div>
+<figcaption><b>Shared failure</b> In the TypeScript example both callers receive the original failure. Cleanup removes the shared in-flight entry so a later request can try again.</figcaption>
+</figure></div>
+</section>
+<section class="spread">
+<div><div class="ey">In an application</div><h2>Reuse a read within a scope</h2><p>A reader opens the same statement twice. Scope cached responses by account, authorization and projection. Refresh the entry, its statement summary and any queries that depend on it after a change. Clear the scope on sign-out.</p></div>
+<div><div class="ey">For people and agents</div><h2>Test the result</h2><p>Prime a cached read, edit elsewhere and verify expiry or invalidation. Evict the copy and reread from storage. For a worker, check that its own work keeps it alive and that it exits after the queue drains.</p>
+<div class="links"><a href="https://getfjell.com/agents.html">Playbooks →</a><a href="https://getfjell.com/studio/index.html">Open Studio →</a></div></div>
+</section>
+<section id="setup" class="setup band">
+<div class="ey">Set up a project</div><h2>Choose your language</h2>
+<p>The Node.js command pins a published release. The Python and Rust links point to specific source revisions. Review the <a href="https://getfjell.com/languages.html#row-cache">differences between editions</a>.</p>
+<div class="case-switch" role="group" aria-label="Choose an edition" hidden><button type="button" value="typescript" aria-controls="edition-typescript">TypeScript</button><button type="button" value="rust" aria-controls="edition-rust">Rust</button><button type="button" value="python" aria-controls="edition-python">Python</button></div>
+<div aria-live="polite"><div class="code-panel" data-variant="typescript" id="edition-typescript"><strong class="static-label">TypeScript</strong><pre><code data-npm="cache"><!--email_off-->npm install --save-exact @fjell/cache@5.1.0<!--/email_off--></code></pre>
+<p>Check your runtime and peer requirements in the <a href="https://github.com/fjellgrunn/cache#readme">TypeScript package guide <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a> and <a href="https://getfjell.com/v5-preview.html">Fjell 5 migration guide</a>.</p><p>When two callers share a failed GET, both receive the original error as the cause. A later retry starts a new request. <a href="https://getfjell.com/v5-preview.html#shared-gets">Check the installed cache version</a>.</p></div><div class="code-panel" data-variant="rust" id="edition-rust"><strong class="static-label">Rust</strong><pre><code data-cargo="cache">fjell-cache = { git = "https://github.com/fjellgrunn/rust-cache", rev = "9492e15725e1e73d728e43e8f84a36f7ad71031f" }</code></pre>
+<p>TTL and LRU cache with invalidation. Add the dependency under <code>[dependencies]</code> in <code>Cargo.toml</code> with Rust 1.89+. Use <code>fjell_cache</code>.</p>
+<p><a href="https://github.com/fjellgrunn/rust-cache">Rust source <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a> · <a href="https://github.com/fjellgrunn/rust-cache/blob/9492e15725e1e73d728e43e8f84a36f7ad71031f/docs/playbooks.md">Playbook <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a></p></div><div class="code-panel" data-variant="python" id="edition-python"><strong class="static-label">Python</strong><pre><code data-pip="cache"><!--email_off-->python -m pip install 'fjell-cache @ git+https://github.com/fjellgrunn/python-cache@e71cf8525f33515cd9d2fef7864176678455f733'<!--/email_off--></code></pre>
+<p>TTL and LRU cache with invalidation. Install in an active Python 3.11+ virtual environment with Git. Import <code>fjell_cache</code>.</p>
+<p><a href="https://github.com/fjellgrunn/python-cache">Python source <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a> · <a href="https://github.com/fjellgrunn/python-cache/blob/e71cf8525f33515cd9d2fef7864176678455f733/docs/playbooks.md">Playbook <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
+<path d="M3 13 13 3 M4 3h9v9"/></svg></a></p></div></div></section>
+<section class="band"><div class="ey">Library map</div>
+<h2>What connects to Cache?</h2>
+<a href="https://getfjell.com/architecture.html#part-cache">See all the connections →</a>
+<div class="near"><a href="https://getfjell.com/providers.html"><img class="print" src="providers.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>React Providers →</strong><span>Exposes data and operations to a React component tree through providers and hooks.</span></a><a href="https://getfjell.com/client-api.html"><img class="print" src="client-api.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>Client API →</strong><span>Adapts primary and contained operations to a configured HTTP API.</span></a><a href="https://getfjell.com/core.html"><img class="print" src="core.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>Core →</strong><span>Provides shared operation utilities, key handling and errors used by server and client libraries.</span></a></div>
+</section>
+</main>
+<footer><a class="brand" href="https://getfjell.com/"><img alt="" width="45" height="45" src="fjell.svg">Fjell</a><a href="https://getfjell.com/v5-preview.html">Fjell 5 migration</a><a href="https://getfjell.com/diagrams.html">All diagrams</a><a href="https://getfjell.com/verification.html">Tested revisions</a></footer>
+</body></html>
