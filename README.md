@@ -1,4 +1,10 @@
+[![Fjell Cache · TypeScript. Fresh reads and invalidation.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/cache.jpg)](https://getfjell.com/cache.html?language=typescript)
+
+[Field guide](https://getfjell.com/cache.html?language=typescript) · [Diagram](https://getfjell.com/diagrams.html?language=typescript#flow-cache) · [Connections](https://getfjell.com/architecture.html?language=typescript#part-cache) · [For agents](https://getfjell.com/agents.html)
+
 # Fjell Cache
+
+> Reuse reads within a single scope. Test an initial miss, a hit, a failed read and a clean retry. Clear the session before changing readers.
 
 Cache for Fjell - A powerful caching framework for TypeScript applications
 
@@ -625,7 +631,7 @@ const allItems = await cache.values();
 
 ## Documentation
 
-For detailed documentation, examples, and API reference, visit our [documentation site](https://getfjell.github.io/fjell-cache/).
+For detailed documentation, examples, and API reference, visit our [documentation site](https://getfjell.com/cache.html).
 
 ## Dependencies
 
@@ -645,4 +651,3 @@ Apache-2.0
 We welcome contributions! Please see our contributing guidelines for more information.
 
 Built with love by the Fjell team.
-# Test fix for sendit config bug
