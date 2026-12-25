@@ -1,0 +1,61 @@
+{
+  "format": "fjell.agent/1",
+  "id": "cache",
+  "title": "Application cache",
+  "role": "cache",
+  "language": "typescript",
+  "distribution": {
+    "name": "@fjell/cache",
+    "channel": "npm",
+    "version": "5.1.1",
+    "entry": "AGENTS.md"
+  },
+  "decision": {
+    "when": "Repeated reads can share work only when they represent the same authorized view. Define the cache's lifetime and owner first.",
+    "skip": "A single read or a value that must always reflect the latest committed state can go directly to the authority.",
+    "boundary": "A miss, an expired value and an outage have different meanings. Neither an outage nor an eviction proves that the record was deleted."
+  },
+  "integration": {
+    "surface": [
+      "EnhancedMemoryCacheMap"
+    ],
+    "approach": "Use the map for explicit get, set and delete behavior. Test the higher-level read operation separately with two concurrent waiters, one failing loader and a later retry. Catch both caller errors and assert no extra rejection appears.",
+    "discovery": "Look in the exact installed package directory selected by the consumer's lockfile. Multiple copies can coexist."
+  },
+  "exercise": {
+    "task": "Wrap a counting reader. Use two reads of A/0, a write, invalidation and another read. Repeat the same local ID as a different principal.",
+    "accept": "With a valid cached value the second read avoids a load. After invalidation the returned amount reflects the update.",
+    "reject": "Warm the cache as A, start another read, then remove access before it returns and request the same address as B. The old value must not appear. Also force a failed load followed by a clean retry.",
+    "report": "Show a timeline of reads, invalidations and source calls. Omit principal identifiers and raw cache keys from logs."
+  },
+  "evidence": {
+    "repository": "https://github.com/fjellgrunn/cache",
+    "revision": "1e9b2652290a25e017183e8edb5958e5bdf6c78b",
+    "referenceVersion": "5.1.0",
+    "path": "tests/ops/get.edge-cases.test.ts",
+    "sha256": "3a0f22388573e2139afa762ecaf18cc7ecfc7f3670aaa6ba66d1272b18aef5b4",
+    "url": "https://github.com/fjellgrunn/cache/blob/1e9b2652290a25e017183e8edb5958e5bdf6c78b/tests/ops/get.edge-cases.test.ts",
+    "requirements": "Use Node.js 24 and the source lockfile. Run npm test separately for broader coverage. Some full test scripts also run formatting or generate output.",
+    "sourceCommands": [
+      "npm ci",
+      "npx --no-install vitest run tests/ops/get.edge-cases.test.ts"
+    ]
+  },
+  "related": [
+    "lib",
+    "client-api",
+    "providers"
+  ],
+  "reading": {
+    "integration": "agent/use.md",
+    "test": "agent/verify.md",
+    "workflow": "agent/SKILL.md",
+    "api": "agent/api.md"
+  },
+  "permissions": {
+    "instructions": "advisory",
+    "externalWrites": false,
+    "productionData": false,
+    "exampleData": "synthetic"
+  }
+}

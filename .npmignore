@@ -54,3 +54,9 @@ release.sh
 !guide/*.md
 !guide/**/*.md
 
+# Agent entry point and local consumer documentation
+!AGENTS.md
+!FJELL_AGENT.json
+!agent/
+!agent/**
+!agent/*.md
