@@ -6,6 +6,18 @@
 
 > Reuse reads within a single scope. Test an initial miss, a hit, a failed read and a clean retry. Clear the session before changing readers.
 
+## Can an invalidated roster still return a hit?
+
+**[@fjell/cache@5.1.0](https://github.com/fjellgrunn/cache/tree/1e9b2652290a25e017183e8edb5958e5bdf6c78b) · Node.js 22 + 24**
+
+The roster cache missed, hit and missed again after invalidation.
+
+[Run the example](guide/usage.md) · [View source](https://github.com/fjellgrunn/example-node/blob/a67a9797ed28874a4d0cb6c7c2512ea2673ae076/examples/cache.mts) · [Agent playbook](guide/playbooks.md) · [When to use it](guide/index.md)
+
+This checks the map. The full cache adds API calls, in-flight request handling, expiration and events. Test those independently, including numeric and string spellings.
+
+> The project notes below span earlier releases. Use the pinned example for a clean install.
+
 Cache for Fjell - A powerful caching framework for TypeScript applications
 
 ## Overview

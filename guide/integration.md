@@ -1,32 +1,26 @@
-# Integration Guide
+# Connecting @fjell/cache
 
-Guide for integrating `@fjell/cache` into larger Fjell-based systems.
+Use the verified tag for reproduction. Recheck the version in `package.json` before applying this to a newer checkout.
 
-## Where It Fits
+## Where it fits
 
-Caching primitives and cache-map implementations for Fjell data workflows.
+Avoid repeating an authorized read while its scope, projection and freshness window remain valid. Separate principals, invalidate on writes and rotate instances when permissions change. Retain an authoritative store.
 
-## Recommended Integration Pattern
+The [example](usage.md) makes one point observable. The memory map starts empty, retains an Item including its managed events, and misses again after explicit deletion. This checks the map. The full cache adds API calls, in-flight request handling, expiration and events. Test those independently, including numeric and string spellings.
 
-- Use cache in front of provider/client-api calls for hot query paths
-- Emit cache events to logging/metrics systems for observability
-- Define TTL strategy per entity class rather than one global timeout
+## Two connections to consider
 
-## System Composition Checklist
+| Neighbor | How the application uses it |
+| --- | --- |
+| [@fjell/client-api](https://getfjell.com/client-api.html?language=typescript) | Refetch an expired entry through the same authorized reader as the first request. Count actual backing reads. |
+| [@fjell/providers](https://getfjell.com/providers.html?language=typescript) | Dispose the old cache when the active club or signed-in user changes. Check the UI after a delayed result. |
 
-- Define package boundaries: schema/types, transport, operations, adapters, and UI.
-- Keep contracts stable by sharing @fjell/types interfaces where applicable.
-- Centralize retries/timeouts/logging around infrastructure-facing operations.
-- Validate inputs at API boundaries before invoking persistence or provider layers.
-- Add contract and integration tests for every generated workflow.
+These are design choices. The actual direct Fjell relationships in the [release manifest](https://github.com/fjellgrunn/cache/blob/1e9b2652290a25e017183e8edb5958e5bdf6c78b/package.json) are listed below.
 
-## Cross-Library Pairings
+[@fjell/client-api](https://getfjell.com/client-api.html?language=typescript), [@fjell/core](https://getfjell.com/core.html?language=typescript), [@fjell/http-api](https://getfjell.com/http-api.html?language=typescript), [@fjell/logging](https://getfjell.com/logging.html?language=typescript), [@fjell/registry](https://getfjell.com/registry.html?language=typescript), [@fjell/types](https://getfjell.com/types.html?language=typescript).
 
-- Pair with @fjell/types for shared contracts.
-- Pair with @fjell/validation for input and schema checks.
-- Pair with @fjell/logging for observability in integration flows.
-- Pair with storage/router/provider packages based on your runtime architecture.
+## Try the boundary in your application
 
-## Integration Example Shape
+Request the same key twice, change it, then request again. Check the backing read count, value and shutdown behavior.
 
-Use this package behind an application service layer that exposes stable domain methods. Generated code should call those service methods, not raw infrastructure primitives, unless your architecture intentionally keeps infrastructure at the edge.
+Check an outcome and its side effects separately. Keep the authorization decision with the application. [Read the related chapters](https://getfjell.com/books.html#route-cache) or [run the focused checks](playbooks.md).
