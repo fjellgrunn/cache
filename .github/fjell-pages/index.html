@@ -3,36 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0c3636">
-<meta name="description" content="Caches Item operations close to the caller and manages freshness and invalidation.">
-<meta property="og:title" content="Fjell Cache">
+<meta name="theme-color" content="#103937">
+<meta name="description" content="Caches individual records and query results in a client. Use the full record key and keep results separate when the caller, requested fields or permissions change.">
+<meta property="og:title" content="@fjell/cache · Cache Item reads">
 <meta property="og:image" content="https://fjellgrunn.github.io/cache/cache.webp">
 <meta property="og:image:alt" content="A red squirrel stores a pine cone in a tree hollow">
-<title>Cache · Fjell</title>
+<title>@fjell/cache · Cache Item reads · Fjell</title>
 <link rel="canonical" href="https://getfjell.com/cache.html">
 <link rel="icon" href="fjell.svg">
-<link rel="preload" href="fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="dm-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="library.css?v=a85c5caa07929cf1">
+<link rel="stylesheet" href="library.css?v=9fe5e80d341156c5">
 <link rel="stylesheet" href="diagrams.css?v=95707baedd74f41c">
-<script src="links.js?v=347bfc152258bef3" defer></script>
+<script src="links.js?v=37220277795cd688" defer></script>
 <script src="diagrams.js?v=73246821e0d92d3d" defer></script>
-<script src="editions.js?v=4dd3285d86f2de45" defer></script>
+<script src="editions.js?v=29bcd4b8e77cf7ee" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<nav aria-label="Guide"><a class="brand" href="https://getfjell.com/"><img alt="" width="45" height="45" src="fjell.svg">Fjell</a><a href="https://getfjell.com/cache.html">Full guide</a><a class="mid" href="https://getfjell.com/components.html">Libraries</a><a href="https://github.com/fjellgrunn/cache">GitHub <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a></nav>
+<nav aria-label="Documentation">
+<a class="brand" href="https://getfjell.com/"><img alt="" width="36" height="36" src="fjell.svg">Fjell</a>
+<a class="optional" href="https://getfjell.com/getting-started.html">Get started</a>
+<a class="optional" href="https://getfjell.com/components.html">Libraries</a>
+<a href="https://getfjell.com/cache.html">Full guide</a>
+<a href="https://github.com/fjellgrunn/cache">GitHub</a>
+</nav>
 <main id="main">
-<header><div><div class="ey">Application / @fjell/cache · 5.1.0</div>
-<h1>Cache</h1><p>Caches Item operations close to the caller and manages freshness and invalidation.</p>
-<div class="links"><a class="primary" href="#setup">Get started ↓</a><a href="#diagram">How it works ↓</a></div>
-</div>
-<figure class="cover"><img class="print" src="cache.webp" width="758" height="502" alt="A red squirrel stores a pine cone in a tree hollow" fetchpriority="high"><figcaption><b>FIG. 14</b> Read caching</figcaption></figure>
+<div class="intro">
+<header>
+<div class="ey">Application · 5.1.1</div>
+<h1>@fjell/cache</h1>
+<p class="lead">Caches individual records and query results in a client. Use the full record key and keep results separate when the caller, requested fields or permissions change.</p>
+<p>Include the complete key, access scope and projection in each cached lookup. Give collection pages separate entries for their filters, sort order and page parameters. Revalidate the affected results after a write.</p>
+<div class="actions"><a class="primary" href="#exercise">Run the example</a><a href="#diagram">View the diagram</a></div>
 </header>
+<section class="setup" id="setup" aria-labelledby="install-title">
+<h2 id="install-title">Installation</h2>
+<div class="case-switch" role="group" aria-label="Choose a language" hidden><button type="button" value="typescript" aria-controls="edition-typescript">TypeScript</button><button type="button" value="python" aria-controls="edition-python">Python</button><button type="button" value="rust" aria-controls="edition-rust">Rust</button></div>
+<div class="edition" id="edition-typescript"><h3 class="static-label">TypeScript</h3>
+<div class="release"><strong>@fjell/cache</strong><span><a href="https://www.npmjs.com/package/@fjell/cache/v/5.1.1">npm · 5.1.1</a></span></div>
+<pre class="wrap" tabindex="0" aria-label="TypeScript setup"><code>npm install --save-exact @fjell/cache@5.1.1</code></pre>
+<p>Use Node.js 22.14+ or 24 with npm.</p>
+<h3>Public API</h3><div class="api"><code>createCache</code><code>MemoryCacheMap</code><code>EnhancedMemoryCacheMap</code></div>
+<p><a href="https://github.com/fjellgrunn/cache/tree/4afc16193d3ec8906b8c45f602e68dfb9a02f219">Versioned source</a> · <a href="https://getfjell.com/cache.html?language=typescript#reference-check">TypeScript tests</a></p>
+</div>
+<div class="edition" id="edition-python"><h3 class="static-label">Python</h3>
+<div class="release"><strong>fjell-cache</strong><span>Source preview · e71cf8525</span></div>
+<pre class="wrap" tabindex="0" aria-label="Python setup"><code>python -m pip install &#x27;fjell-cache @ git+https://github.com/fjellgrunn/python-cache@e71cf8525f33515cd9d2fef7864176678455f733&#x27;</code></pre>
+<p>Use Python 3.11 or later with Git in a virtual environment.</p><p>Use a bounded read-through cache with expiry. CachedStore forwards changes to the backing store and invalidates the cached record.</p>
+<h3>Public API</h3><div class="api"><code>Cache</code><code>CachedStore</code></div>
+<p><a href="https://github.com/fjellgrunn/python-cache/tree/e71cf8525f33515cd9d2fef7864176678455f733">Versioned source</a> · <a href="https://getfjell.com/cache.html?language=python#reference-check">Python tests</a></p>
+</div>
+<div class="edition" id="edition-rust"><h3 class="static-label">Rust</h3>
+<div class="release"><strong>fjell-cache</strong><span>Source preview · 9492e1572</span></div>
+<pre class="wrap" tabindex="0" aria-label="Rust setup"><code>fjell-cache = { git = &quot;https://github.com/fjellgrunn/rust-cache&quot;, rev = &quot;9492e15725e1e73d728e43e8f84a36f7ad71031f&quot; }</code></pre>
+<p>Add this entry to <code>[dependencies]</code> in Cargo.toml. Use Rust 1.89 or later and Git.</p><p>Cache reads in a bounded scope with expiry. Keep the backing reader authoritative and invalidate cached entries when the underlying record changes.</p>
+<h3>Public API</h3><div class="api"><code>Cache</code></div>
+<p><a href="https://github.com/fjellgrunn/rust-cache/tree/9492e15725e1e73d728e43e8f84a36f7ad71031f">Versioned source</a> · <a href="https://getfjell.com/cache.html?language=rust#reference-check">Rust tests</a></p>
+</div>
+</section>
+</div>
+<section class="example" id="exercise" aria-labelledby="exercise-title">
+<div>
+<div class="ey">Node.js example</div>
+<h2 id="exercise-title">Read, populate and invalidate an entry</h2>
+<p>A missing cache entry says nothing about whether the row exists in storage. This example exercises the in-memory map only. Keep separate caches for callers with different permissions.</p>
+<p>In an empty directory, <a href="cache.mjs" download>save cache.mjs</a>. Run these commands with Node.js 22.14+ or 24.</p>
+<h3>Install and run</h3>
+<pre class="wrap" tabindex="0" aria-label="Install and run"><code>npm install --save-exact @fjell/cache@5.1.1
+node cache.mjs</code></pre>
+<h3>Expected output</h3>
+<pre class="wrap output" tabindex="0" aria-label="Expected output"><code>null
+1250
+null</code></pre>
+</div>
+<div>
+<div class="source-head"><code>cache.mjs</code><a href="cache.mjs" download>Download source</a></div>
+<pre class="wrap" tabindex="0" aria-label="Example program"><code>import { EnhancedMemoryCacheMap } from &quot;@fjell/cache&quot;;
+
+const cache = new EnhancedMemoryCacheMap([&quot;account&quot;]);
+const key = { kt: &quot;account&quot;, pk: 0 };
+const at = new Date(&quot;2026-01-01T00:00:00Z&quot;);
+const events = { created: { at }, updated: { at }, deleted: { at: null } };
+
+try {
+  console.log(await cache.get(key));
+  await cache.set(key, { key, events, cents: 1250 });
+  console.log((await cache.get(key)).cents);
+  await cache.delete(key);
+  console.log(await cache.get(key));
+} finally {
+  await cache.clear();
+}
+</code></pre>
+</div>
+</section>
 <section class="operation-chart" id="diagram" data-flow="cache" aria-labelledby="flow-title-cache">
 <div class="flow-head"><span>Compare outcomes</span><a href="https://getfjell.com/diagrams.html#flow-cache">All diagrams →</a></div>
-<h2 id="flow-title-cache">When does a read reach storage?</h2>
+<h2 id="flow-title-cache">Cache hits, misses and shared reads</h2>
 <div class="case-switch" role="group" aria-label="Compare outcomes for read caching" hidden><button type="button" data-show="miss" aria-controls="cache-miss">Miss</button><button type="button" data-show="hit" aria-controls="cache-hit">Hit</button><button type="button" data-show="shared-failure" aria-controls="cache-shared-failure">Shared failure</button></div>
 <div class="scenes" aria-live="polite" aria-atomic="true"><figure class="case" data-scenario="miss" id="cache-miss">
 
@@ -48,50 +115,17 @@
 <figcaption><b>Shared failure</b> In the TypeScript example both callers receive the original failure. Cleanup removes the shared in-flight entry so a later request can try again.</figcaption>
 </figure></div>
 </section>
-<section class="spread">
-<div><div class="ey">In an application</div><h2>Reuse a read within a scope</h2><p>A reader opens the same statement twice. Scope cached responses by account, authorization and projection. Refresh the entry, its statement summary and any queries that depend on it after a change. Clear the scope on sign-out.</p></div>
-<div><div class="ey">For people and agents</div><h2>Test the result</h2><p>Prime a cached read, edit elsewhere and verify expiry or invalidation. Evict the copy and reread from storage. For a worker, check that its own work keeps it alive and that it exits after the queue drains.</p>
-<div class="links"><a href="https://getfjell.com/agents.html">Playbooks →</a><a href="https://getfjell.com/studio/index.html">Open Studio →</a></div></div>
-</section>
-<section id="setup" class="setup band">
-<div class="ey">Set up a project</div><h2>Choose your language</h2>
-<p>The Node.js command pins a published release. The Python and Rust links point to specific source revisions. Review the <a href="https://getfjell.com/languages.html#row-cache">differences between editions</a>.</p>
-<div class="case-switch" role="group" aria-label="Choose an edition" hidden><button type="button" value="typescript" aria-controls="edition-typescript">TypeScript</button><button type="button" value="rust" aria-controls="edition-rust">Rust</button><button type="button" value="python" aria-controls="edition-python">Python</button></div>
-<div aria-live="polite"><div class="code-panel" data-variant="typescript" id="edition-typescript"><strong class="static-label">TypeScript</strong><pre><code data-npm="cache"><!--email_off-->npm install --save-exact @fjell/cache@5.1.0<!--/email_off--></code></pre>
-<p>Check your runtime and peer requirements in the <a href="https://github.com/fjellgrunn/cache#readme">TypeScript package guide <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a> and <a href="https://getfjell.com/v5-preview.html">Fjell 5 migration guide</a>.</p><p>When two callers share a failed GET, both receive the original error as the cause. A later retry starts a new request. <a href="https://getfjell.com/v5-preview.html#shared-gets">Check the installed cache version</a>.</p></div><div class="code-panel" data-variant="rust" id="edition-rust"><strong class="static-label">Rust</strong><pre><code data-cargo="cache">fjell-cache = { git = "https://github.com/fjellgrunn/rust-cache", rev = "9492e15725e1e73d728e43e8f84a36f7ad71031f" }</code></pre>
-<p>TTL and LRU cache with invalidation. Add the dependency under <code>[dependencies]</code> in <code>Cargo.toml</code> with Rust 1.89+. Use <code>fjell_cache</code>.</p>
-<p><a href="https://github.com/fjellgrunn/rust-cache">Rust source <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a> · <a href="https://github.com/fjellgrunn/rust-cache/blob/9492e15725e1e73d728e43e8f84a36f7ad71031f/docs/playbooks.md">Playbook <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a></p></div><div class="code-panel" data-variant="python" id="edition-python"><strong class="static-label">Python</strong><pre><code data-pip="cache"><!--email_off-->python -m pip install 'fjell-cache @ git+https://github.com/fjellgrunn/python-cache@e71cf8525f33515cd9d2fef7864176678455f733'<!--/email_off--></code></pre>
-<p>TTL and LRU cache with invalidation. Install in an active Python 3.11+ virtual environment with Git. Import <code>fjell_cache</code>.</p>
-<p><a href="https://github.com/fjellgrunn/python-cache">Python source <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a> · <a href="https://github.com/fjellgrunn/python-cache/blob/e71cf8525f33515cd9d2fef7864176678455f733/docs/playbooks.md">Playbook <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a></p></div></div></section>
-<section class="band spread" id="exercise">
-<div><div class="ey">Node.js Lab / @fjell/cache</div>
-<h2>Can an invalidated roster still return a hit?</h2><p>The memory map starts empty, retains an Item including its managed events, and misses again after explicit deletion.</p>
-<div class="links"><a href="https://github.com/fjellgrunn/example-node/blob/a67a9797ed28874a4d0cb6c7c2512ea2673ae076/examples/cache.mts">View the program <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a><a href="https://github.com/fjellgrunn/example-node/releases/tag/v0.1.0">Get the lab <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a></div></div>
-<div><div class="ey">Observed on Node 22 + 24</div><p><strong>The roster cache missed, hit and missed again after invalidation.</strong></p>
-<p>This checks the map. The full cache adds API calls, in-flight request handling, expiration and events. Test those independently, including numeric and string spellings.</p></div></section>
-<section class="spread" id="decision">
-<div><div class="ey">Choosing a component</div><h2>When to use Cache</h2>
-<p>Avoid repeating an authorized read while its scope, projection and freshness window remain valid.</p>
-<p>Separate principals, invalidate on writes and rotate instances when permissions change. Retain an authoritative store.</p>
-<div class="links"><a href="https://getfjell.com/navigator.html#choose">Compare options →</a><a href="https://getfjell.com/agents/cache.json">For agents (JSON)</a></div></div>
-<div><div class="ey">Field Library / Cache</div>
-<h2>Which copies need to change when an edit succeeds?</h2>
-<p>Request the same key twice, change it, then request again. Check the backing read count, value and shutdown behavior.</p>
-<div class="links"><a href="https://getfjell.com/books.html#route-cache">Read the chapters →</a><a href="https://github.com/fjellgrunn/cache/tree/1e9b2652290a25e017183e8edb5958e5bdf6c78b">TypeScript v5.1.0 source <svg class="external" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65">
-<path d="M3 13 13 3 M4 3h9v9"/></svg></a></div></div>
-</section>
-<section class="band"><div class="ey">Library map</div>
-<h2>What connects to Cache?</h2>
-<a href="https://getfjell.com/architecture.html#part-cache">See all the connections →</a>
-<div class="near"><a href="https://getfjell.com/providers.html"><img class="print" src="providers.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>React Providers →</strong><span>Exposes data and operations to a React component tree through providers and hooks.</span></a><a href="https://getfjell.com/client-api.html"><img class="print" src="client-api.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>Client API →</strong><span>Adapts primary and contained operations to a configured HTTP API.</span></a><a href="https://getfjell.com/core.html"><img class="print" src="core.webp" width="758" height="502" alt="" loading="lazy" decoding="async"><strong>Core →</strong><span>Provides shared operation utilities, key handling and errors used by server and client libraries.</span></a></div>
+<section class="notes" id="decision">
+<div><h2>Cache Item reads</h2>
+<p>Invalidating a local value cannot invalidate copies in other processes. Recheck the backing store when freshness matters.</p>
+<h3>What to verify</h3><p>Prime A/0 and request B/0. Verify that the second read cannot reuse the first response. Update the source, expire or evict the old copy and confirm that the next read retrieves the new value.</p>
+<p><a href="https://getfjell.com/cache.html#reference-check">Implementation checks</a> · <a href="https://getfjell.com/agents.html#guide-cache">API guide for agents</a></p>
+</div>
+<div><h2>Related libraries</h2><ul><li><a href="https://getfjell.com/providers.html">React context and asynchronous results</a></li><li><a href="https://getfjell.com/client-api.html">Client requests and response identity</a></li><li><a href="https://getfjell.com/core.html">Key equality and store behavior</a></li><li><a href="https://getfjell.com/graph.html">Selection and access checks</a></li></ul>
+<p><a href="https://getfjell.com/architecture.html#part-cache">Dependencies</a> · <a href="https://getfjell.com/navigator.html#choose">Compare adapters</a></p>
+</div>
 </section>
 </main>
-<footer><a class="brand" href="https://getfjell.com/"><img alt="" width="45" height="45" src="fjell.svg">Fjell</a><a href="https://getfjell.com/v5-preview.html">Fjell 5 migration</a><a href="https://getfjell.com/diagrams.html">All diagrams</a><a href="https://getfjell.com/verification.html">Tested revisions</a></footer>
-</body></html>
+<footer><a href="https://getfjell.com/items.html">Items and keys</a><a href="https://getfjell.com/storage.html">Storage adapters</a><a href="https://getfjell.com/v5-preview.html">Fjell 5 migration</a><a href="https://getfjell.com/example-node.html#case-cache">Node.js Lab</a><a href="https://getfjell.com/agents/cache.json">API metadata (JSON)</a></footer>
+</body>
+</html>
